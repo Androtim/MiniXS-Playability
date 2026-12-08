@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniXS Playability — Verified Calibrated Benchmarks</title>
+  <meta name="description" content="Zero-login, calibrated hardware playability matrix and sanitized telemetry log proofs for MiniXS." />
+  <meta name="theme-color" content="#090d16" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1" aria-hidden="true"></div>
+  <div class="bg-glow bg-glow-2" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">XS</div>
+        <div>
+          <h1 class="brand-title">MiniXS Playability</h1>
+          <p class="brand-sub">Verified Calibrated Hardware Telemetry &amp; Sanitized Log Proof</p>
+        </div>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Links and controls">
+        <span id="updatedBadge" class="meta-pill" title="Last data refresh from api.minixs.dev">Loading…</span>
+        <button id="refreshBtn" class="btn btn-ghost" type="button" title="Refresh live data">
+          <span class="btn-icon" aria-hidden="true">↻</span> Refresh
+        </button>
+        <a class="btn btn-ghost" href="https://github.com/Androtim/MiniXS" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-accent" href="https://fluxer.gg/uEV5HznW" target="_blank" rel="noopener noreferrer">Fluxer</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <!-- Calibration Standard Banner -->
+    <section class="calibration-banner" aria-label="Calibration Standard">
+      <div class="cal-title">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <strong>Calibration Standard</strong>
+      </div>
+      <div class="cal-pills">
+        <span class="cal-pill">No login · No manual fake scores</span>
+        <span class="cal-pill">Official MiniXS-Launcher telemetry</span>
+        <span class="cal-pill">Frame Gen Off</span>
+        <span class="cal-pill">Official builds only</span>
+        <span class="cal-pill">≥ 180s in-world</span>
+        <span class="cal-pill">Sanitized log proof attached</span>
+      </div>
+    </section>
+
+    <!-- Live KPI Strip -->
+    <section class="kpi-grid" aria-label="Summary metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Verified Runs</div>
+        <div id="kpiRuns" class="kpi-value mono">—</div>
+        <div id="kpiRunsSub" class="kpi-sub">Loading live telemetry…</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Unique GPUs</div>
+        <div id="kpiGpus" class="kpi-value mono">—</div>
+        <div id="kpiGpusSub" class="kpi-sub">Across NVIDIA · AMD · Intel</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Crash-Free Rate</div>
+        <div id="kpiCrashFree" class="kpi-value mono">—</div>
+        <div id="kpiCrashSub" class="kpi-sub">Clean exits / total calibrated runs</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">DRED-Free Rate</div>
+        <div id="kpiDredFree" class="kpi-value mono">—</div>
+        <div id="kpiDredSub" class="kpi-sub">Zero GPU device removals</div>
+      </article>
+    </section>
+
+    <!-- Version Compare Strip (v2.0.2 vs v2.1.x) -->
+    <section id="compareStrip" class="compare-strip" aria-label="Version comparison">
+      <div class="compare-head">
+        <span class="compare-title">Build Progress: <strong class="mono">v2.0.2</strong> vs <strong class="mono">v2.1.x</strong></span>
+        <span id="compareMeta" class="compare-meta">Computed live from calibrated runs</span>
+      </div>
+      <div id="compareCards" class="compare-grid">
+        <div class="compare-card">
+          <div class="compare-metric-label">Avg FPS</div>
+          <div class="compare-metric-vals mono">—</div>
+        </div>
+        <div class="compare-card">
+          <div class="compare-metric-label">Crash-Free %</div>
+          <div class="compare-metric-vals mono">—</div>
+        </div>
+        <div class="compare-card">
+          <div class="compare-metric-label">DRED-Free %</div>
+          <div class="compare-metric-vals mono">—</div>
+        </div>
+        <div class="compare-card">
+          <div class="compare-metric-label">Verified Sample</div>
+          <div class="compare-metric-vals mono">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Filter Bar -->
+    <section class="filter-panel" aria-label="Filters">
+      <div class="filter-row">
+        <label class="search-wrap" for="searchInput">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" placeholder="Search GPU or CPU (e.g. RTX 4060 Ti, RX 6600, Ryzen 7)…" autocomplete="off" />
+        </label>
+
+        <div class="select-wrap">
+          <label for="versionSelect" class="sr-only">MiniXS Version</label>
+          <select id="versionSelect">
+            <option value="all">All Versions</option>
+            <option value="v2.1">v2.1.x (All)</option>
+            <option value="v2.0.2">v2.0.2 (Stable)</option>
+          </select>
+        </div>
+
+        <label class="toggle-chip" for="hasLogToggle">
+          <input id="hasLogToggle" type="checkbox" />
+          <span>With Log Proof</span>
+        </label>
+
+        <button id="clearFiltersBtn" class="btn btn-ghost btn-sm" type="button">Reset</button>
+      </div>
+
+      <div class="pill-rows">
+        <div class="pill-group" data-filter="vendor" role="group" aria-label="GPU Vendor">
+          <span class="pill-group-label">Vendor</span>
+          <button class="pill active" data-val="all" type="button">All</button>
+          <button class="pill" data-val="nvidia" type="button">NVIDIA</button>
+          <button class="pill" data-val="amd" type="button">AMD</button>
+          <button class="pill" data-val="intel" type="button">Intel</button>
+        </div>
+
+        <div class="pill-group" data-filter="vram" role="group" aria-label="VRAM Tier">
+          <span class="pill-group-label">VRAM</span>
+          <button class="pill active" data-val="all" type="button">All</button>
+          <button class="pill" data-val="6" type="button">≤ 6 GB</button>
+          <button class="pill" data-val="8" type="button">8 GB</button>
+          <button class="pill" data-val="12" type="button">10–12 GB</button>
+          <button class="pill" data-val="16" type="button">16+ GB</button>
+        </div>
+
+        <div class="pill-group" data-filter="res" role="group" aria-label="Resolution">
+          <span class="pill-group-label">Res</span>
+          <button class="pill active" data-val="all" type="button">All</button>
+          <button class="pill" data-val="1080p" type="button">1080p</button>
+          <button class="pill" data-val="1440p" type="button">1440p</button>
+          <button class="pill" data-val="4k" type="button">4K</button>
+        </div>
+
+        <div class="pill-group" data-filter="rt" role="group" aria-label="Ray Tracing">
+          <span class="pill-group-label">RT</span>
+          <button class="pill active" data-val="all" type="button">All</button>
+          <button class="pill" data-val="on" type="button">RT On</button>
+          <button class="pill" data-val="off" type="button">RT Off</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <section class="tabs-bar">
+      <div class="tabs-nav" role="tablist" aria-label="Data views">
+        <button id="tabGpus" class="tab-btn active" role="tab" aria-selected="true" type="button">
+          GPU Hardware Matrix <span id="tabGpuCount" class="tab-count mono">0</span>
+        </button>
+        <button id="tabRuns" class="tab-btn" role="tab" aria-selected="false" type="button">
+          Verified Runs + Log Proof <span id="tabRunCount" class="tab-count mono">0</span>
+        </button>
+      </div>
+      <div class="grade-legend" aria-label="Playability grades">
+        <span class="grade grade-great">Great ≥30</span>
+        <span class="grade grade-playable">Playable ≥20</span>
+        <span class="grade grade-borderline">Borderline ≥14</span>
+        <span class="grade grade-rough">Rough &lt;14</span>
+      </div>
+    </section>
+
+    <!-- Status / Error State -->
+    <div id="statusBox" class="status-box hidden" role="status"></div>
+
+    <!-- Tab 1: GPU Hardware Matrix -->
+    <section id="panelGpus" class="table-card" role="tabpanel" aria-labelledby="tabGpus">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th data-sort="gpu" data-table="gpus">GPU</th>
+              <th data-sort="vram_gb" data-table="gpus" class="num">VRAM</th>
+              <th data-sort="runs" data-table="gpus" class="num sort-desc">Runs</th>
+              <th data-sort="avg_fps" data-table="gpus" class="num">Avg FPS</th>
+              <th data-sort="min_fps_avg" data-table="gpus" class="num">Min / Max</th>
+              <th data-sort="crash_free_pct" data-table="gpus" class="num">Crash-Free</th>
+              <th data-sort="dred_free_pct" data-table="gpus" class="num">DRED-Free</th>
+              <th data-sort="peak_vram_mb_avg" data-table="gpus" class="num">Avg Peak VRAM</th>
+              <th data-sort="latest_version" data-table="gpus">Latest Build</th>
+              <th data-sort="grade" data-table="gpus">Grade</th>
+            </tr>
+          </thead>
+          <tbody id="gpuTbody">
+            <tr><td colspan="10" class="empty-cell">Loading verified hardware matrix…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 2: Verified Runs + Log Proof -->
+    <section id="panelRuns" class="table-card hidden" role="tabpanel" aria-labelledby="tabRuns">
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th data-sort="received_at" data-table="runs" class="sort-desc">Build / Date</th>
+              <th data-sort="gpu" data-table="runs">Hardware (GPU / CPU)</th>
+              <th data-sort="res" data-table="runs">Preset</th>
+              <th data-sort="avg_fps" data-table="runs" class="num">Avg FPS</th>
+              <th data-sort="avg_frametime_ms" data-table="runs" class="num">Frametime</th>
+              <th data-sort="peak_vram_mb" data-table="runs">VRAM / Budget</th>
+              <th data-sort="duration_secs" data-table="runs" class="num">Duration</th>
+              <th data-sort="exit_status" data-table="runs">Status</th>
+              <th>Log Proof</th>
+            </tr>
+          </thead>
+          <tbody id="runsTbody">
+            <tr><td colspan="9" class="empty-cell">Loading calibrated runs…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>MiniXS Playability</strong> · Public read-only hardware telemetry · GPL-3.0-or-later
+      </div>
+      <div>
+        All public logs are server-side scrubbed of paths, personal data, and non-telemetry identifiers.
+      </div>
+    </div>
+  </footer>
+
+  <!-- Sanitized Log Modal -->
+  <div id="logModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h2 id="logModalTitle" class="modal-title">Sanitized Telemetry Log</h2>
+          <p id="logModalMeta" class="modal-meta mono"></p>
+        </div>
+        <button id="closeLogModalBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close modal">✕</button>
+      </div>
+      <div class="modal-toolbar">
+        <input id="logSearchInput" type="search" placeholder="Filter log lines (e.g. dynamic VRAM, auto-selected, ERROR, WARN, texheap)…" autocomplete="off" />
+        <label class="toggle-chip" for="logFilterOnlyMatches">
+          <input id="logFilterOnlyMatches" type="checkbox" />
+          <span>Matching lines only</span>
+        </label>
+        <button id="copyLogBtn" class="btn btn-accent btn-sm" type="button">Copy Log</button>
+      </div>
+      <div id="logContentWrap" class="log-viewer mono" tabindex="0"></div>
+    </div>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

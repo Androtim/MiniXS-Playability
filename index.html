@@ -3,207 +3,286 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MiniXS Playability</title>
-  <meta name="description" content="Calibrated hardware telemetry and sanitized run logs from official MiniXS-Launcher test sessions." />
-  <meta name="theme-color" content="#090a0c" />
+  <title>MiniXS Playability — Verified Calibrated Benchmarks</title>
+  <meta name="description" content="Zero-login calibrated hardware playability scores, per-release progression, and scrubbed run logs from official MiniXS-Launcher tests." />
+  <meta name="theme-color" content="#090a0f" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="wrap header-row">
-      <div class="brand">
-        <img src="./icon.svg" width="24" height="24" alt="" />
-        <span class="brand-name">MiniXS</span>
-        <span class="brand-sep">/</span>
-        <span class="brand-section">Playability</span>
-      </div>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#gpus" id="brandHomeLink">
+        <img src="./icon.svg" width="26" height="26" alt="" />
+        <span class="brand-main">MiniXS</span>
+        <span class="brand-accent">Playability</span>
+      </a>
 
-      <div class="header-right">
-        <span id="updatedBadge" class="meta-text mono">loading…</span>
-        <button id="refreshBtn" class="link-btn" type="button">Refresh</button>
-        <span class="dot-sep" aria-hidden="true">·</span>
-        <a class="nav-link" href="https://github.com/Androtim/MiniXS" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a class="nav-link" href="https://fluxer.gg/uEV5HznW" target="_blank" rel="noopener noreferrer">Fluxer</a>
+      <nav class="nav-pills" role="tablist" aria-label="Views">
+        <button id="tabGpus" class="nav-pill active" role="tab" aria-selected="true" type="button">
+          GPUs <span id="tabGpuCount" class="pill-count mono">0</span>
+        </button>
+        <button id="tabReleases" class="nav-pill" role="tab" aria-selected="false" type="button">
+          Releases <span id="tabReleaseCount" class="pill-count mono">0</span>
+        </button>
+        <button id="tabRuns" class="nav-pill" role="tab" aria-selected="false" type="button">
+          Verified Runs <span id="tabRunCount" class="pill-count mono">0</span>
+        </button>
+        <button id="tabCalibration" class="nav-pill" role="tab" aria-selected="false" type="button">
+          Calibration
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <span id="liveBadge" class="live-chip mono">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveBadgeText">Loading…</span>
+        </span>
+        <button id="refreshBtn" class="icon-btn" type="button" title="Refresh live data" aria-label="Refresh">↻</button>
+        <a class="top-link" href="https://github.com/Androtim/MiniXS" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="top-link top-link-accent" href="https://fluxer.gg/uEV5HznW" target="_blank" rel="noopener noreferrer">Fluxer</a>
       </div>
     </div>
   </header>
 
-  <main class="wrap page-body">
-    <section class="intro">
-      <h1>Calibrated Hardware Compatibility</h1>
-      <p class="intro-copy">
-        Automated runs from official MiniXS-Launcher sessions. No logins, no manual score entry, Frame Gen excluded, ≥ 180s in-world, with server-scrubbed log proofs.
-      </p>
-    </section>
+  <main class="container main-wrap">
+    <!-- Hero Readiness Card -->
+    <section class="hero-card" aria-label="Overall playability">
+      <div class="hero-left">
+        <div class="eyebrow mono">CALIBRATED HARDWARE TELEMETRY · ZERO LOGIN</div>
+        <h1 class="hero-title">
+          Does MiniXS run on your GPU? <span id="heroVerdict" class="hero-verdict">Mostly.</span>
+        </h1>
+        <p class="hero-sub">
+          Auto-collected from official MiniXS-Launcher sessions. Frame Gen off, ≥ 180s in-world, official builds only, with server-scrubbed log proof attached.
+        </p>
+      </div>
 
-    <!-- Flat hairline summary strip -->
-    <section class="stats-strip" aria-label="Telemetry summary">
-      <div class="stat-cell">
-        <span class="stat-label">Verified runs</span>
-        <span id="kpiRuns" class="stat-val mono">—</span>
-        <span id="kpiRunsSub" class="stat-note mono">last 30d</span>
-      </div>
-      <div class="stat-cell">
-        <span class="stat-label">GPUs tested</span>
-        <span id="kpiGpus" class="stat-val mono">—</span>
-        <span class="stat-note">NVIDIA · AMD · Intel</span>
-      </div>
-      <div class="stat-cell">
-        <span class="stat-label">Crash-free</span>
-        <span id="kpiCrashFree" class="stat-val mono">—</span>
-        <span class="stat-note">clean exits</span>
-      </div>
-      <div class="stat-cell">
-        <span class="stat-label">DRED-free</span>
-        <span id="kpiDredFree" class="stat-val mono">—</span>
-        <span class="stat-note">no device removals</span>
-      </div>
-      <div class="stat-cell stat-compare">
-        <span class="stat-label">v2.0.2 → v2.1.x</span>
-        <div id="compareInline" class="compare-inline mono">—</div>
-        <span id="compareMeta" class="stat-note mono">calibrated delta</span>
+      <div class="hero-score-box">
+        <div class="score-primary">
+          <div id="heroScoreLabel" class="score-kicker mono">LATEST RC PLAYABILITY</div>
+          <div id="heroScorePct" class="score-big mono">—</div>
+          <div id="heroScoreDelta" class="score-delta mono">Loading…</div>
+        </div>
+        <div class="score-divider" aria-hidden="true"></div>
+        <div class="score-meta">
+          <div class="score-stat"><strong id="statRuns" class="mono">—</strong><span>verified runs</span></div>
+          <div class="score-stat"><strong id="statGpus" class="mono">—</strong><span>GPUs ranked</span></div>
+          <div class="score-stat"><strong id="statDred" class="mono">—</strong><span>DRED-free</span></div>
+        </div>
       </div>
     </section>
 
-    <!-- Tabs + Legend -->
-    <div class="bar-row">
-      <div class="tabs" role="tablist" aria-label="Views">
-        <button id="tabGpus" class="tab active" role="tab" aria-selected="true" type="button">
-          Hardware Matrix <span id="tabGpuCount" class="count mono">0</span>
-        </button>
-        <button id="tabRuns" class="tab" role="tab" aria-selected="false" type="button">
-          Verified Runs <span id="tabRunCount" class="count mono">0</span>
-        </button>
+    <div id="statusBox" class="error-banner hidden" role="status"></div>
+
+    <!-- TAB 1: GPUs (PortWatch-style Cards) -->
+    <section id="panelGpus" class="view-section" role="tabpanel" aria-labelledby="tabGpus">
+      <div class="section-toolbar">
+        <div class="section-heading">
+          <h2>GPUs</h2>
+          <span id="gpuToolbarMeta" class="meta-chip mono">Loading…</span>
+        </div>
+
+        <div class="filter-bar">
+          <input id="searchInput" class="field field-search" type="search" placeholder="Search GPU or CPU…" autocomplete="off" />
+          <select id="vendorSelect" class="field" aria-label="Vendor">
+            <option value="all">All Vendors</option>
+            <option value="nvidia">NVIDIA</option>
+            <option value="amd">AMD</option>
+            <option value="intel">Intel</option>
+          </select>
+          <select id="vramSelect" class="field" aria-label="VRAM">
+            <option value="all">All VRAM</option>
+            <option value="6">≤ 6 GB</option>
+            <option value="8">8 GB</option>
+            <option value="12">10–12 GB</option>
+            <option value="16">16+ GB</option>
+          </select>
+          <select id="resSelect" class="field" aria-label="Resolution">
+            <option value="all">All Res</option>
+            <option value="1080p">1080p</option>
+            <option value="1440p">1440p</option>
+            <option value="4k">4K</option>
+          </select>
+          <select id="rtSelect" class="field" aria-label="Ray Tracing">
+            <option value="all">All RT</option>
+            <option value="on">RT On</option>
+            <option value="off">RT Off</option>
+          </select>
+          <select id="versionSelect" class="field" aria-label="Version">
+            <option value="all">All Versions</option>
+            <option value="v2.1">v2.1.x (All)</option>
+          </select>
+          <select id="gpuSortSelect" class="field" aria-label="Sort GPUs">
+            <option value="runs">Sort: Most Tested</option>
+            <option value="score">Sort: Playability %</option>
+            <option value="fps">Sort: Highest FPS</option>
+            <option value="clean">Sort: Crash-Free %</option>
+          </select>
+          <button id="resetFiltersBtn" class="btn-outline" type="button">Reset</button>
+        </div>
       </div>
 
-      <div class="legend mono" aria-label="FPS thresholds">
-        <span><i class="dot dot-great"></i>Great ≥30</span>
-        <span><i class="dot dot-playable"></i>Playable ≥20</span>
-        <span><i class="dot dot-borderline"></i>Borderline ≥14</span>
-        <span><i class="dot dot-rough"></i>Rough &lt;14</span>
+      <div id="gpuCardsList" class="cards-stack">
+        <div class="empty-card">Loading verified GPU playability cards…</div>
       </div>
-    </div>
-
-    <!-- Single-row compact filter bar -->
-    <section class="filters" aria-label="Filter results">
-      <input id="searchInput" class="ctrl ctrl-search" type="search" placeholder="Filter GPU, CPU, driver…" autocomplete="off" />
-
-      <select id="versionSelect" class="ctrl" aria-label="Build version">
-        <option value="all">Version: All</option>
-        <option value="v2.1">Version: v2.1.x</option>
-      </select>
-
-      <select id="vendorSelect" class="ctrl" aria-label="GPU vendor">
-        <option value="all">Vendor: All</option>
-        <option value="nvidia">NVIDIA</option>
-        <option value="amd">AMD</option>
-        <option value="intel">Intel</option>
-      </select>
-
-      <select id="vramSelect" class="ctrl" aria-label="VRAM tier">
-        <option value="all">VRAM: All</option>
-        <option value="6">≤ 6 GB</option>
-        <option value="8">8 GB</option>
-        <option value="12">10–12 GB</option>
-        <option value="16">16+ GB</option>
-      </select>
-
-      <select id="resSelect" class="ctrl" aria-label="Resolution">
-        <option value="all">Res: All</option>
-        <option value="1080p">1080p</option>
-        <option value="1440p">1440p</option>
-        <option value="4k">4K</option>
-      </select>
-
-      <select id="rtSelect" class="ctrl" aria-label="Ray tracing">
-        <option value="all">RT: All</option>
-        <option value="on">RT On</option>
-        <option value="off">RT Off</option>
-      </select>
-
-      <label class="ctrl-check" for="hasLogToggle">
-        <input id="hasLogToggle" type="checkbox" />
-        <span>Log attached</span>
-      </label>
-
-      <button id="clearFiltersBtn" class="ctrl-btn" type="button">Reset</button>
     </section>
 
-    <div id="statusBox" class="error-bar hidden" role="status"></div>
+    <!-- TAB 2: RELEASES (% Breakdown per Release) -->
+    <section id="panelReleases" class="view-section hidden" role="tabpanel" aria-labelledby="tabReleases">
+      <div class="section-toolbar">
+        <div class="section-heading">
+          <h2>Releases</h2>
+          <span id="releaseToolbarMeta" class="meta-chip mono">Playability % per official build</span>
+        </div>
 
-    <!-- Hardware Matrix Table -->
-    <section id="panelGpus" class="table-wrap" role="tabpanel" aria-labelledby="tabGpus">
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th data-sort="gpu" data-table="gpus">GPU</th>
-            <th data-sort="vram_gb" data-table="gpus" class="num">VRAM</th>
-            <th data-sort="runs" data-table="gpus" class="num sort-desc">Runs</th>
-            <th data-sort="avg_fps" data-table="gpus" class="num">Avg FPS</th>
-            <th data-sort="min_fps_avg" data-table="gpus" class="num">Min / Max</th>
-            <th data-sort="crash_free_pct" data-table="gpus" class="num">Clean</th>
-            <th data-sort="dred_free_pct" data-table="gpus" class="num">DRED-Free</th>
-            <th data-sort="peak_vram_mb_avg" data-table="gpus" class="num">Avg Peak VRAM</th>
-            <th data-sort="latest_version" data-table="gpus">Latest</th>
-            <th data-sort="grade" data-table="gpus">Status</th>
-          </tr>
-        </thead>
-        <tbody id="gpuTbody">
-          <tr><td colspan="10" class="empty">Loading telemetry…</td></tr>
-        </tbody>
-      </table>
+        <div class="filter-bar">
+          <select id="releaseRtSelect" class="field" aria-label="Release RT filter">
+            <option value="all">All RT Modes</option>
+            <option value="on">RT On Only</option>
+            <option value="off">RT Off Only</option>
+          </select>
+          <select id="releaseResSelect" class="field" aria-label="Release Resolution filter">
+            <option value="all">All Resolutions</option>
+            <option value="1080p">1080p</option>
+            <option value="1440p">1440p</option>
+            <option value="4k">4K</option>
+          </select>
+          <select id="releaseVendorSelect" class="field" aria-label="Release Vendor filter">
+            <option value="all">All Vendors</option>
+            <option value="nvidia">NVIDIA</option>
+            <option value="amd">AMD</option>
+            <option value="intel">Intel</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="releaseCardsList" class="cards-stack">
+        <div class="empty-card">Loading release progression…</div>
+      </div>
     </section>
 
-    <!-- Individual Runs Table -->
-    <section id="panelRuns" class="table-wrap hidden" role="tabpanel" aria-labelledby="tabRuns">
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th data-sort="received_at" data-table="runs" class="sort-desc">Build</th>
-            <th data-sort="gpu" data-table="runs">Hardware</th>
-            <th data-sort="res" data-table="runs">Config</th>
-            <th data-sort="avg_fps" data-table="runs" class="num">FPS</th>
-            <th data-sort="avg_frametime_ms" data-table="runs" class="num">Frame</th>
-            <th data-sort="peak_vram_mb" data-table="runs">VRAM / Budget</th>
-            <th data-sort="duration_secs" data-table="runs" class="num">Time</th>
-            <th data-sort="exit_status" data-table="runs">Exit</th>
-            <th class="num">Log</th>
-          </tr>
-        </thead>
-        <tbody id="runsTbody">
-          <tr><td colspan="9" class="empty">Loading runs…</td></tr>
-        </tbody>
-      </table>
+    <!-- TAB 3: VERIFIED RUNS + SPLIT SANITIZED LOG INSPECTOR -->
+    <section id="panelRuns" class="view-section hidden" role="tabpanel" aria-labelledby="tabRuns">
+      <div class="section-toolbar">
+        <div class="section-heading">
+          <h2 id="runsHeading">Verified Runs</h2>
+          <span id="runsToolbarMeta" class="meta-chip mono">Click any run to inspect its scrubbed log</span>
+        </div>
+
+        <div class="filter-bar">
+          <span id="activeFilterChip" class="active-chip hidden">
+            <span id="activeFilterText"></span>
+            <button id="clearActiveFilterBtn" type="button" aria-label="Clear filter">×</button>
+          </span>
+          <label class="check-pill" for="hasLogToggle">
+            <input id="hasLogToggle" type="checkbox" />
+            <span>Log Attached Only</span>
+          </label>
+          <select id="runsSortSelect" class="field" aria-label="Sort runs">
+            <option value="recent">Sort: Most Recent</option>
+            <option value="fps">Sort: Highest FPS</option>
+            <option value="duration">Sort: Longest Run</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="split-layout">
+        <div id="runsListPane" class="runs-list-pane">
+          <div class="empty-card">Loading calibrated runs…</div>
+        </div>
+
+        <aside class="log-inspector" aria-label="Sanitized Log Inspector">
+          <div class="log-inspector-head">
+            <div class="log-head-text">
+              <h3 id="logTitle">Sanitized Log Proof</h3>
+              <div id="logMeta" class="log-meta mono">Select a run with a log to inspect</div>
+            </div>
+            <button id="copyLogBtn" class="btn-solid btn-sm" type="button" disabled>Copy Log</button>
+          </div>
+          <div class="log-toolbar">
+            <input id="logSearchInput" class="field field-log-search" type="search" placeholder="Filter lines (dynamic VRAM, auto-selected, ERROR, WARN, texheap…)" autocomplete="off" />
+            <label class="check-pill" for="logOnlyMatches">
+              <input id="logOnlyMatches" type="checkbox" />
+              <span>Matches</span>
+            </label>
+          </div>
+          <div id="logViewer" class="log-viewer mono" tabindex="0">
+            <div class="log-placeholder">Pick any calibrated run on the left to view its server-scrubbed telemetry log.</div>
+          </div>
+        </aside>
+      </div>
     </section>
 
-    <footer class="site-footer">
-      <span>Source: <code class="mono">api.minixs.dev/playability</code> (60s cache) · GPL-3.0-or-later</span>
-      <span>Public logs are server-side scrubbed of paths, user data, and non-telemetry identifiers.</span>
+    <!-- TAB 4: CALIBRATION & SCORING FORMULA -->
+    <section id="panelCalibration" class="view-section hidden" role="tabpanel" aria-labelledby="tabCalibration">
+      <div class="cal-grid">
+        <article class="cal-card">
+          <h2>How Playability % Is Calculated</h2>
+          <p class="cal-desc">
+            Every GPU card and every MiniXS release gets an objective <strong>0–100% Playability Score</strong> calculated strictly from calibrated official telemetry (zero manual scores, zero synthetic weights):
+          </p>
+          <div class="formula-rows">
+            <div class="formula-row">
+              <span class="formula-weight mono">40%</span>
+              <div>
+                <strong>Frame Rate (target 30 FPS, Frame Gen off)</strong>
+                <p>Scales linearly up to 30 avg FPS (`min(avg_fps / 30, 1) × 40`). Frame Generation sessions are excluded so numbers stay apples-to-apples.</p>
+              </div>
+            </div>
+            <div class="formula-row">
+              <span class="formula-weight mono">35%</span>
+              <div>
+                <strong>Crash-Free Rate</strong>
+                <p>Percentage of calibrated sessions ending cleanly (`clean` / `killed` / `stopped` without crash signature or fatal error).</p>
+              </div>
+            </div>
+            <div class="formula-row">
+              <span class="formula-weight mono">15%</span>
+              <div>
+                <strong>DRED-Free Rate (GPU Stability)</strong>
+                <p>Percentage of sessions with zero `DXGI_ERROR_DEVICE_REMOVED` / `DEVICE_HUNG` events.</p>
+              </div>
+            </div>
+            <div class="formula-row">
+              <span class="formula-weight mono">10%</span>
+              <div>
+                <strong>VRAM Headroom</strong>
+                <p>Full points when peak dedicated VRAM stays within card budget without heavy PCIe spillover; scales down proportionally when over budget.</p>
+              </div>
+            </div>
+          </div>
+          <p class="cal-note">
+            <strong>Stability Guardrail:</strong> Any GPU or release with <code>&lt; 60%</code> crash-free rate is automatically capped at <strong>Unstable</strong> (max 59%) regardless of raw FPS so high-FPS crashing setups are never mislabeled as Playable or Great.
+          </p>
+        </article>
+
+        <article class="cal-card">
+          <h2>Calibration &amp; Privacy Rules</h2>
+          <ul class="cal-list">
+            <li><strong>Official Builds Only:</strong> Only signed/tagged official MiniXS releases (`vX.Y.Z`, `-rc.N`, `-test.N`) are accepted; custom or dirty local builds are filtered out.</li>
+            <li><strong>Verified In-World Runs:</strong> Requires <code>≥ 180 seconds</code> active duration, <code>≥ 4000 MB</code> peak VRAM footprint, and realistic in-world FPS (`1–65 FPS` with FG off) to exclude menu-only sessions.</li>
+            <li><strong>Zero Login / Zero PII:</strong> No user accounts, no `install_id`, no usernames, no IP addresses, and no game screenshots or media are exposed.</li>
+            <li><strong>Server-Side Log Scrubbing:</strong> Every public log served from <code>api.minixs.dev/playability/log/:id</code> is scrubbed server-side to remove file paths, user folders, emails, non-telemetry identifiers, and module hashes.</li>
+          </ul>
+          <div class="grade-scale">
+            <div class="grade-item"><span class="g-dot g-great"></span><strong>Great</strong> <span class="mono">≥ 85%</span> (high FPS + stable)</div>
+            <div class="grade-item"><span class="g-dot g-playable"></span><strong>Playable</strong> <span class="mono">70–84%</span></div>
+            <div class="grade-item"><span class="g-dot g-borderline"></span><strong>Borderline</strong> <span class="mono">55–69%</span></div>
+            <div class="grade-item"><span class="g-dot g-rough"></span><strong>Unstable / Rough</strong> <span class="mono">&lt; 55%</span> or &lt; 60% clean</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span><strong>MiniXS Playability</strong> · Live calibrated telemetry via <code class="mono">api.minixs.dev/playability</code> (60s edge cache)</span>
+      <span>GPL-3.0-or-later · Zero login · All public logs server-scrubbed</span>
     </footer>
   </main>
-
-  <!-- Terminal Log Modal -->
-  <div id="logModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
-    <div class="modal-sheet">
-      <div class="modal-head">
-        <div>
-          <h2 id="logModalTitle">Log</h2>
-          <div id="logModalMeta" class="modal-meta mono"></div>
-        </div>
-        <button id="closeLogModalBtn" class="ctrl-btn" type="button" aria-label="Close">Esc</button>
-      </div>
-      <div class="modal-bar">
-        <input id="logSearchInput" class="ctrl ctrl-search" type="search" placeholder="grep log (ERROR, WARN, dynamic VRAM, auto-selected, texheap…)" autocomplete="off" />
-        <label class="ctrl-check" for="logFilterOnlyMatches">
-          <input id="logFilterOnlyMatches" type="checkbox" />
-          <span>Matches only</span>
-        </label>
-        <button id="copyLogBtn" class="ctrl-btn" type="button">Copy</button>
-      </div>
-      <div id="logContentWrap" class="log-pre mono" tabindex="0"></div>
-    </div>
-  </div>
 
   <script src="./app.js" defer></script>
 </body>

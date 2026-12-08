@@ -27,13 +27,16 @@ const els = {
   kpiRuns: document.getElementById("kpiRuns"),
   kpiRunsSub: document.getElementById("kpiRunsSub"),
   kpiGpus: document.getElementById("kpiGpus"),
-  kpiGpusSub: document.getElementById("kpiGpusSub"),
   kpiCrashFree: document.getElementById("kpiCrashFree"),
   kpiDredFree: document.getElementById("kpiDredFree"),
+  compareInline: document.getElementById("compareInline"),
   compareMeta: document.getElementById("compareMeta"),
-  compareCards: document.getElementById("compareCards"),
   searchInput: document.getElementById("searchInput"),
   versionSelect: document.getElementById("versionSelect"),
+  vendorSelect: document.getElementById("vendorSelect"),
+  vramSelect: document.getElementById("vramSelect"),
+  resSelect: document.getElementById("resSelect"),
+  rtSelect: document.getElementById("rtSelect"),
   hasLogToggle: document.getElementById("hasLogToggle"),
   clearFiltersBtn: document.getElementById("clearFiltersBtn"),
   tabGpus: document.getElementById("tabGpus"),
@@ -72,6 +75,13 @@ function detectVendor(gpu) {
   return "other";
 }
 
+function vendorShort(v) {
+  if (v === "nvidia") return "NV";
+  if (v === "amd") return "AMD";
+  if (v === "intel") return "INT";
+  return "GPU";
+}
+
 function computeGrade(avgFps) {
   if (avgFps == null || Number.isNaN(avgFps)) return "Rough";
   if (avgFps >= 30) return "Great";
@@ -80,15 +90,11 @@ function computeGrade(avgFps) {
   return "Rough";
 }
 
-function gradeClass(grade) {
-  return "grade-" + String(grade || "rough").toLowerCase();
-}
-
 function pctClass(pct) {
   if (pct == null) return "";
-  if (pct >= 90) return "pct-good";
-  if (pct >= 75) return "pct-mid";
-  return "pct-low";
+  if (pct >= 90) return "c-ok";
+  if (pct >= 75) return "c-warn";
+  return "c-bad";
 }
 
 function formatDuration(secs) {
@@ -107,12 +113,9 @@ function formatRes(res) {
   return res ? String(res) : "—";
 }
 
-function normalizeResFilterKey(res) {
+function normalizeResKey(res) {
   const f = formatRes(res).toLowerCase();
-  if (f === "4k") return "4k";
-  if (f === "1440p") return "1440p";
-  if (f === "1080p") return "1080p";
-  return f;
+  return f === "4k" || f === "1440p" || f === "1080p" ? f : f;
 }
 
 function formatUpscaler(u) {
@@ -133,14 +136,13 @@ function formatRt(rt) {
 }
 
 function formatTimeAgo(iso) {
-  if (!iso) return "Updated just now";
-  const diffSec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
-  if (Number.isNaN(diffSec)) return "Live";
-  if (diffSec < 60) return `Updated ${diffSec}s ago`;
-  const m = Math.floor(diffSec / 60);
-  if (m < 60) return `Updated ${m}m ago`;
-  const h = Math.floor(m / 60);
-  return `Updated ${h}h ago`;
+  if (!iso) return "live";
+  const diff = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (Number.isNaN(diff)) return "live";
+  if (diff < 60) return `updated ${diff}s ago`;
+  const m = Math.floor(diff / 60);
+  if (m < 60) return `updated ${m}m ago`;
+  return `updated ${Math.floor(m / 60)}h ago`;
 }
 
 function compareSemverDesc(a, b) {
@@ -183,7 +185,7 @@ function getFilteredRuns() {
     if (!matchesVersion(r.minivi_version, f.version)) return false;
     if (f.vendor !== "all" && detectVendor(r.gpu) !== f.vendor) return false;
     if (!matchesVramTier(r.vram_gb, f.vram)) return false;
-    if (f.res !== "all" && normalizeResFilterKey(r.res) !== f.res) return false;
+    if (f.res !== "all" && normalizeResKey(r.res) !== f.res) return false;
     if (f.rt === "on" && String(r.rt_mode || "off") === "off") return false;
     if (f.rt === "off" && String(r.rt_mode || "off") !== "off") return false;
     if (f.hasLog && r.log_id == null) return false;
@@ -255,110 +257,73 @@ function sortList(list, key, dir) {
   const mult = dir === "asc" ? 1 : -1;
   const gradeRank = { Great: 4, Playable: 3, Borderline: 2, Rough: 1 };
   return list.slice().sort((a, b) => {
-    if (key === "grade") {
-      return ((gradeRank[a.grade] || 0) - (gradeRank[b.grade] || 0)) * mult;
-    }
-    if (key === "latest_version") {
-      return compareSemverDesc(a.latest_version, b.latest_version) * (dir === "desc" ? 1 : -1);
-    }
-    const va = a[key];
-    const vb = b[key];
+    if (key === "grade") return ((gradeRank[a.grade] || 0) - (gradeRank[b.grade] || 0)) * mult;
+    if (key === "latest_version") return compareSemverDesc(a.latest_version, b.latest_version) * (dir === "desc" ? 1 : -1);
+    const va = a[key], vb = b[key];
     if (va == null && vb == null) return 0;
     if (va == null) return 1;
     if (vb == null) return -1;
-    if (typeof va === "number" && typeof vb === "number") {
-      return (va - vb) * mult;
-    }
+    if (typeof va === "number" && typeof vb === "number") return (va - vb) * mult;
     return String(va).localeCompare(String(vb)) * mult;
   });
 }
 
-function renderSummaryAndCompare() {
+function renderSummary() {
   const summary = state.data?.summary;
   const runs = state.data?.runs || [];
   if (!summary) return;
 
   els.updatedBadge.textContent = formatTimeAgo(state.data.generated_at);
   els.kpiRuns.textContent = String(summary.total_verified_runs ?? runs.length);
-  els.kpiRunsSub.textContent = `Stable ${summary.latest_stable || "v2.0.2"}${summary.latest_rc ? ` · Latest RC ${summary.latest_rc}` : ""}`;
+  els.kpiRunsSub.textContent = `stable ${summary.latest_stable || "v2.0.2"}${summary.latest_rc ? ` · rc ${summary.latest_rc}` : ""}`;
   els.kpiGpus.textContent = String(summary.unique_gpus ?? 0);
   els.kpiCrashFree.textContent = `${summary.overall_crash_free_pct ?? 0}%`;
-  els.kpiCrashFree.className = `kpi-value mono ${pctClass(summary.overall_crash_free_pct)}`;
+  els.kpiCrashFree.className = `stat-val mono ${pctClass(summary.overall_crash_free_pct)}`;
   els.kpiDredFree.textContent = `${summary.overall_dred_free_pct ?? 0}%`;
-  els.kpiDredFree.className = `kpi-value mono ${pctClass(summary.overall_dred_free_pct)}`;
+  els.kpiDredFree.className = `stat-val mono ${pctClass(summary.overall_dred_free_pct)}`;
 
   const stableRuns = runs.filter((r) => r.minivi_version === "v2.0.2");
   const v21Runs = runs.filter((r) => String(r.minivi_version || "").startsWith("v2.1"));
-
   const agg = (arr) => {
     if (!arr.length) return null;
-    const avgFps = arr.reduce((s, r) => s + Number(r.avg_fps || 0), 0) / arr.length;
-    const clean = arr.filter((r) => r.exit_status === "clean").length;
-    const dredFree = arr.filter((r) => (r.dred_count || 0) === 0 && (r.device_removed_count || 0) === 0).length;
-    return {
-      n: arr.length,
-      avgFps: Math.round(avgFps * 10) / 10,
-      crashFree: Math.round((clean / arr.length) * 1000) / 10,
-      dredFree: Math.round((dredFree / arr.length) * 1000) / 10,
-    };
+    const avgFps = Math.round((arr.reduce((s, r) => s + Number(r.avg_fps || 0), 0) / arr.length) * 10) / 10;
+    const clean = Math.round((arr.filter((r) => r.exit_status === "clean").length / arr.length) * 1000) / 10;
+    const dred = Math.round((arr.filter((r) => (r.dred_count || 0) === 0 && (r.device_removed_count || 0) === 0).length / arr.length) * 1000) / 10;
+    return { n: arr.length, avgFps, clean, dred };
   };
+  const s = agg(stableRuns);
+  const rc = agg(v21Runs);
 
-  const sAgg = agg(stableRuns);
-  const rcAgg = agg(v21Runs);
-
-  const deltaHtml = (cur, prev, suffix) => {
-    if (cur == null || prev == null) return `<span class="delta-flat">n/a</span>`;
+  const fmtDelta = (cur, prev, unit) => {
+    if (cur == null || prev == null) return "";
     const d = Math.round((cur - prev) * 10) / 10;
     const cls = d > 0 ? "delta-pos" : d < 0 ? "delta-neg" : "delta-flat";
-    const sign = d > 0 ? "+" : "";
-    return `<span class="${cls}">${sign}${d}${suffix}</span>`;
+    return `<span class="${cls}">(${d > 0 ? "+" : ""}${d}${unit})</span>`;
   };
 
-  els.compareMeta.textContent = `v2.0.2 (${sAgg ? sAgg.n : 0} runs) vs v2.1.x (${rcAgg ? rcAgg.n : 0} runs)`;
-  els.compareCards.innerHTML = `
-    <div class="compare-card">
-      <div class="compare-metric-label">Avg FPS</div>
-      <div class="compare-metric-vals mono">
-        <span>${sAgg ? sAgg.avgFps : "—"} → ${rcAgg ? rcAgg.avgFps : "—"}</span>
-        ${deltaHtml(rcAgg?.avgFps, sAgg?.avgFps, " fps")}
-      </div>
-    </div>
-    <div class="compare-card">
-      <div class="compare-metric-label">Crash-Free %</div>
-      <div class="compare-metric-vals mono">
-        <span>${sAgg ? sAgg.crashFree + "%" : "—"} → ${rcAgg ? rcAgg.crashFree + "%" : "—"}</span>
-        ${deltaHtml(rcAgg?.crashFree, sAgg?.crashFree, " pp")}
-      </div>
-    </div>
-    <div class="compare-card">
-      <div class="compare-metric-label">DRED-Free %</div>
-      <div class="compare-metric-vals mono">
-        <span>${sAgg ? sAgg.dredFree + "%" : "—"} → ${rcAgg ? rcAgg.dredFree + "%" : "—"}</span>
-        ${deltaHtml(rcAgg?.dredFree, sAgg?.dredFree, " pp")}
-      </div>
-    </div>
-    <div class="compare-card">
-      <div class="compare-metric-label">Calibrated Sample</div>
-      <div class="compare-metric-vals mono">
-        <span>${sAgg ? sAgg.n : 0} vs ${rcAgg ? rcAgg.n : 0} runs</span>
-      </div>
-    </div>
-  `;
+  if (s && rc) {
+    els.compareInline.innerHTML = `
+      <span>FPS ${s.avgFps}→${rc.avgFps} ${fmtDelta(rc.avgFps, s.avgFps, "")}</span>
+      <span>Clean ${s.clean}%→${rc.clean}% ${fmtDelta(rc.clean, s.clean, "pp")}</span>
+    `;
+    els.compareMeta.textContent = `${s.n} stable vs ${rc.n} v2.1.x runs · DRED-free ${s.dred}%→${rc.dred}%`;
+  } else {
+    els.compareInline.textContent = "—";
+    els.compareMeta.textContent = "waiting for both v2.0.2 and v2.1.x samples";
+  }
 }
 
 function populateVersionDropdown(versions) {
-  const current = els.versionSelect.value;
+  const cur = els.versionSelect.value;
   const opts = [
-    `<option value="all">All Versions</option>`,
-    `<option value="v2.1">v2.1.x (All RCs &amp; Tests)</option>`,
+    `<option value="all">Version: All</option>`,
+    `<option value="v2.1">Version: v2.1.x</option>`,
   ];
   for (const v of versions || []) {
     opts.push(`<option value="${esc(v)}">${esc(v)}</option>`);
   }
   els.versionSelect.innerHTML = opts.join("");
-  if ([...els.versionSelect.options].some((o) => o.value === current)) {
-    els.versionSelect.value = current;
-  }
+  if ([...els.versionSelect.options].some((o) => o.value === cur)) els.versionSelect.value = cur;
 }
 
 function renderTables() {
@@ -368,118 +333,105 @@ function renderTables() {
   els.tabGpuCount.textContent = String(gpus.length);
   els.tabRunCount.textContent = String(filteredRuns.length);
 
-  // Render GPU Matrix
   const sortedGpus = sortList(gpus, state.sort.gpus.key, state.sort.gpus.dir);
   if (!sortedGpus.length) {
-    els.gpuTbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No verified GPUs match the active filters.</td></tr>`;
+    els.gpuTbody.innerHTML = `<tr><td colspan="10" class="empty">No matching GPUs.</td></tr>`;
   } else {
     els.gpuTbody.innerHTML = sortedGpus
       .map((g) => {
-        const minMax = g.min_fps_avg != null || g.max_fps_avg != null
-          ? `${g.min_fps_avg ?? "—"} / ${g.max_fps_avg ?? "—"}`
-          : "—";
+        const minMax = g.min_fps_avg != null || g.max_fps_avg != null ? `${g.min_fps_avg ?? "—"} / ${g.max_fps_avg ?? "—"}` : "—";
         const vramPeak = g.peak_vram_mb_avg != null ? `${(g.peak_vram_mb_avg / 1024).toFixed(2)} GB` : "—";
+        const dotCls = `dot-${g.grade.toLowerCase()}`;
         return `
-          <tr class="clickable-row" data-gpu="${esc(g.gpu)}" title="Click to view calibrated runs for ${esc(g.gpu)}">
-            <td>
-              <span class="vendor-badge vendor-${esc(g.vendor)}">${esc(g.vendor)}</span>
-              <strong>${esc(g.gpu)}</strong>
-            </td>
+          <tr class="clickable" data-gpu="${esc(g.gpu)}" title="Filter runs for ${esc(g.gpu)}">
+            <td><span class="vtag vtag-${esc(g.vendor)} mono">${esc(vendorShort(g.vendor))}</span>${esc(g.gpu)}</td>
             <td class="num mono">${g.vram_gb != null ? `${esc(g.vram_gb)} GB` : "—"}</td>
             <td class="num mono">${esc(g.runs)}</td>
             <td class="num mono"><strong>${esc(g.avg_fps.toFixed(1))}</strong></td>
-            <td class="num mono">${esc(minMax)}</td>
+            <td class="num mono c-dim">${esc(minMax)}</td>
             <td class="num mono ${pctClass(g.crash_free_pct)}">${esc(g.crash_free_pct.toFixed(1))}%</td>
             <td class="num mono ${pctClass(g.dred_free_pct)}">${esc(g.dred_free_pct.toFixed(1))}%</td>
             <td class="num mono">${esc(vramPeak)}</td>
-            <td><span class="ver-pill mono">${esc(g.latest_version || "—")}</span></td>
-            <td><span class="grade ${gradeClass(g.grade)}">${esc(g.grade)}</span></td>
+            <td class="mono ver">${esc(g.latest_version || "—")}</td>
+            <td><span class="status-label"><i class="dot ${dotCls}"></i>${esc(g.grade)}</span></td>
           </tr>
         `;
       })
       .join("");
   }
 
-  // Render Verified Runs
   const sortedRuns = sortList(filteredRuns, state.sort.runs.key, state.sort.runs.dir);
   if (!sortedRuns.length) {
-    els.runsTbody.innerHTML = `<tr><td colspan="9" class="empty-cell">No calibrated runs match the active filters.</td></tr>`;
+    els.runsTbody.innerHTML = `<tr><td colspan="9" class="empty">No matching runs.</td></tr>`;
   } else {
     els.runsTbody.innerHTML = sortedRuns
       .map((r) => {
-        const presetParts = [formatRes(r.res), formatUpscaler(r.upscaler), formatRt(r.rt_mode)].filter(Boolean);
-        const minMaxSub = r.min_fps != null || r.max_fps != null ? `min ${r.min_fps ?? "—"} · max ${r.max_fps ?? "—"}` : "";
-        const cpuLine = [r.cpu, r.ram_gb ? `${r.ram_gb} GB RAM` : null, r.driver ? `drv ${r.driver}` : null].filter(Boolean).join(" · ");
+        const cfg = [formatRes(r.res), formatUpscaler(r.upscaler), formatRt(r.rt_mode)].filter(Boolean).join(" · ");
+        const hwSub = [r.cpu, r.ram_gb ? `${r.ram_gb} GB` : null, r.driver ? `drv ${r.driver}` : null].filter(Boolean).join(" · ");
+        const fpsRange = r.min_fps != null || r.max_fps != null ? `${r.min_fps ?? "—"}–${r.max_fps ?? "—"}` : "";
 
-        let vramHtml = `<span class="mono">—</span>`;
+        let vramHtml = `<span class="mono c-dim">—</span>`;
         if (r.peak_vram_mb != null) {
           const budget = r.min_vram_budget_mb || (r.vram_gb ? r.vram_gb * 1024 : null);
-          const ratio = budget ? Math.min(100, Math.round((r.peak_vram_mb / budget) * 100)) : 50;
-          const barCls = ratio >= 96 ? "vram-hot" : ratio >= 85 ? "vram-warn" : "vram-ok";
-          const label = budget
+          const pct = budget ? Math.min(100, Math.round((r.peak_vram_mb / budget) * 100)) : 50;
+          const barCls = pct >= 96 ? "vram-hot" : pct >= 85 ? "vram-warn" : "vram-ok";
+          const lbl = budget
             ? `${(r.peak_vram_mb / 1024).toFixed(2)} / ${(budget / 1024).toFixed(2)} GB`
             : `${(r.peak_vram_mb / 1024).toFixed(2)} GB`;
-          const shared = r.peak_shared_vram_mb ? `shared ${(r.peak_shared_vram_mb / 1024).toFixed(2)} GB` : "";
           vramHtml = `
-            <div class="vram-cell">
-              <div class="mono">${esc(label)}</div>
-              <div class="vram-bar-track"><div class="vram-bar-fill ${barCls}" style="width:${ratio}%"></div></div>
-              ${shared ? `<span class="subline mono">${esc(shared)}</span>` : ""}
+            <div class="vram-col">
+              <div class="mono">${esc(lbl)}</div>
+              <div class="vram-track"><div class="vram-fill ${barCls}" style="width:${pct}%"></div></div>
             </div>
           `;
         }
 
-        const isClean = r.exit_status === "clean";
-        const statusLabel = isClean ? "Clean" : `Crash (${r.exit_status || "error"})`;
-        const logBtn = r.log_id != null
-          ? `<button class="btn btn-accent btn-sm view-log-btn" data-log-id="${esc(r.log_id)}" type="button">View Log #${esc(r.log_id)}</button>`
-          : `<span class="subline">Telemetry only</span>`;
+        const clean = r.exit_status === "clean";
+        const v = detectVendor(r.gpu);
+        const logCell = r.log_id != null
+          ? `<button class="log-btn mono" data-log-id="${esc(r.log_id)}" type="button">#${esc(r.log_id)}</button>`
+          : `<span class="c-dim mono">—</span>`;
 
         return `
           <tr>
             <td>
-              <span class="ver-pill mono">${esc(r.minivi_version)}</span>
-              <span class="subline mono">${esc(r.day || "")}</span>
+              <span class="mono ver">${esc(r.minivi_version)}</span>
+              <span class="sub mono">${esc(r.day || "")}</span>
             </td>
             <td>
-              <span class="vendor-badge vendor-${esc(detectVendor(r.gpu))}">${esc(detectVendor(r.gpu))}</span>
-              <strong>${esc(r.gpu)}</strong>${r.vram_gb ? ` <span class="mono" style="color:var(--text-muted)">(${esc(r.vram_gb)} GB)</span>` : ""}
-              ${cpuLine ? `<span class="subline">${esc(cpuLine)}</span>` : ""}
+              <span class="vtag vtag-${esc(v)} mono">${esc(vendorShort(v))}</span>${esc(r.gpu)}${r.vram_gb ? ` <span class="c-dim mono">${esc(r.vram_gb)}G</span>` : ""}
+              ${hwSub ? `<span class="sub">${esc(hwSub)}</span>` : ""}
             </td>
             <td>
-              <span>${esc(presetParts.join(" · "))}</span>
-              ${r.preset ? `<span class="subline">${esc(r.preset)}</span>` : ""}
+              <span>${esc(cfg)}</span>
+              ${r.preset ? `<span class="sub mono">${esc(r.preset)}</span>` : ""}
             </td>
             <td class="num mono">
               <strong>${esc(Number(r.avg_fps).toFixed(1))}</strong>
-              ${minMaxSub ? `<span class="subline">${esc(minMaxSub)}</span>` : ""}
+              ${fpsRange ? `<span class="sub">${esc(fpsRange)}</span>` : ""}
             </td>
             <td class="num mono">
               ${r.avg_frametime_ms != null ? `${esc(Number(r.avg_frametime_ms).toFixed(1))} ms` : "—"}
-              ${r.cpu_submit_ms != null ? `<span class="subline">CPU ${esc(Number(r.cpu_submit_ms).toFixed(1))} ms</span>` : ""}
+              ${r.cpu_submit_ms != null ? `<span class="sub">cpu ${esc(Number(r.cpu_submit_ms).toFixed(1))}</span>` : ""}
             </td>
             <td>${vramHtml}</td>
             <td class="num mono">${esc(formatDuration(r.duration_secs))}</td>
-            <td>
-              <span class="${isClean ? "status-clean" : "status-crash"}">${esc(statusLabel)}</span>
-              ${(r.dred_count || 0) > 0 ? `<span class="subline status-crash">DRED ×${esc(r.dred_count)}</span>` : ""}
+            <td class="${clean ? "c-ok" : "c-bad"}">
+              ${esc(clean ? "clean" : r.exit_status || "crash")}
+              ${(r.dred_count || 0) > 0 ? `<span class="sub c-bad mono">DRED ×${esc(r.dred_count)}</span>` : ""}
             </td>
-            <td>${logBtn}</td>
+            <td class="num">${logCell}</td>
           </tr>
         `;
       })
       .join("");
   }
 
-  updateSortHeaders();
-}
-
-function updateSortHeaders() {
   document.querySelectorAll("th[data-sort]").forEach((th) => {
     th.classList.remove("sort-asc", "sort-desc");
     const tbl = th.getAttribute("data-table");
     const key = th.getAttribute("data-sort");
-    if (state.sort[tbl] && state.sort[tbl].key === key) {
+    if (state.sort[tbl]?.key === key) {
       th.classList.add(state.sort[tbl].dir === "asc" ? "sort-asc" : "sort-desc");
     }
   });
@@ -487,40 +439,29 @@ function updateSortHeaders() {
 
 function switchTab(tab) {
   state.activeTab = tab;
-  const isGpus = tab === "gpus";
-  els.tabGpus.classList.toggle("active", isGpus);
-  els.tabGpus.setAttribute("aria-selected", String(isGpus));
-  els.tabRuns.classList.toggle("active", !isGpus);
-  els.tabRuns.setAttribute("aria-selected", String(!isGpus));
-  els.panelGpus.classList.toggle("hidden", !isGpus);
-  els.panelRuns.classList.toggle("hidden", isGpus);
-}
-
-function showError(msg) {
-  els.statusBox.innerHTML = `<span>${esc(msg)}</span><button id="retryFetchBtn" class="btn btn-ghost btn-sm" type="button">Retry</button>`;
-  els.statusBox.classList.remove("hidden");
-  document.getElementById("retryFetchBtn")?.addEventListener("click", () => loadPlayability(true));
-}
-
-function hideError() {
-  els.statusBox.classList.add("hidden");
-  els.statusBox.innerHTML = "";
+  const g = tab === "gpus";
+  els.tabGpus.classList.toggle("active", g);
+  els.tabGpus.setAttribute("aria-selected", String(g));
+  els.tabRuns.classList.toggle("active", !g);
+  els.tabRuns.setAttribute("aria-selected", String(!g));
+  els.panelGpus.classList.toggle("hidden", !g);
+  els.panelRuns.classList.toggle("hidden", g);
 }
 
 async function loadPlayability(fresh = false) {
-  hideError();
+  els.statusBox.classList.add("hidden");
   els.refreshBtn.disabled = true;
   try {
-    const url = fresh ? `${API_BASE}/playability?fresh=1` : `${API_BASE}/playability`;
-    const res = await fetch(url, { headers: { accept: "application/json" } });
-    if (!res.ok) throw new Error(`API returned HTTP ${res.status}`);
-    const data = await res.json();
-    state.data = data;
-    populateVersionDropdown(data.versions || []);
-    renderSummaryAndCompare();
+    const res = await fetch(`${API_BASE}/playability${fresh ? "?fresh=1" : ""}`, { headers: { accept: "application/json" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state.data = await res.json();
+    populateVersionDropdown(state.data.versions || []);
+    renderSummary();
     renderTables();
   } catch (err) {
-    showError(`Unable to reach MiniXS Playability API (${err.message}).`);
+    els.statusBox.innerHTML = `<span>Failed to load api.minixs.dev/playability (${esc(err.message)})</span><button id="retryBtn" class="ctrl-btn" type="button">Retry</button>`;
+    els.statusBox.classList.remove("hidden");
+    document.getElementById("retryBtn")?.addEventListener("click", () => loadPlayability(true));
   } finally {
     els.refreshBtn.disabled = false;
   }
@@ -528,58 +469,47 @@ async function loadPlayability(fresh = false) {
 
 function renderLogLines() {
   const text = state.modalLogText || "";
-  const query = els.logSearchInput.value.trim().toLowerCase();
-  const onlyMatches = els.logFilterOnlyMatches.checked;
+  const q = els.logSearchInput.value.trim().toLowerCase();
+  const only = els.logFilterOnlyMatches.checked;
   const lines = text.split("\n");
-  const frag = [];
+  const out = [];
 
-  for (const line of lines) {
-    const lower = line.toLowerCase();
-    const isMatch = query.length > 0 && lower.includes(query);
-    if (onlyMatches && query.length > 0 && !isMatch) continue;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const hit = q.length > 0 && line.toLowerCase().includes(q);
+    if (only && q.length > 0 && !hit) continue;
 
-    let cls = "log-line";
-    if (/\berror\b|\bfatal\b|\bdred\b|device_removed|0x887a/i.test(line)) cls += " log-line-err";
-    else if (/\bwarn\b/i.test(line)) cls += " log-line-warn";
-    else if (/dynamic vram|auto-selected|auto stream budget|texheap|reclaim/i.test(line)) cls += " log-line-vram";
-    if (isMatch) cls += " log-line-match";
+    let cls = "log-row";
+    if (/\berror\b|\bfatal\b|\bdred\b|device_removed|0x887a/i.test(line)) cls += " log-err";
+    else if (/\bwarn\b/i.test(line)) cls += " log-warn";
+    else if (/dynamic vram|auto-selected|auto stream budget|texheap|reclaim/i.test(line)) cls += " log-vram";
+    if (hit) cls += " log-hit";
 
-    frag.push(`<span class="${cls}">${esc(line)}</span>`);
+    out.push(`<div class="${cls}"><span class="log-ln">${i + 1}</span><span>${esc(line)}</span></div>`);
   }
 
-  els.logContentWrap.innerHTML = frag.length
-    ? frag.join("")
-    : `<span class="log-line">No log lines match your filter.</span>`;
+  els.logContentWrap.innerHTML = out.length ? out.join("") : `<div class="empty">No matching lines.</div>`;
 }
 
 async function openLogModal(logId) {
   els.logModal.classList.remove("hidden");
-  els.logModalTitle.textContent = `Sanitized Telemetry Log #${logId}`;
-  els.logModalMeta.textContent = "Fetching sanitized log from api.minixs.dev…";
+  els.logModalTitle.textContent = `Log #${logId}`;
+  els.logModalMeta.textContent = "fetching…";
   els.logSearchInput.value = "";
   els.logFilterOnlyMatches.checked = false;
-  els.logContentWrap.textContent = "Loading…";
+  els.logContentWrap.innerHTML = `<div class="empty">Loading sanitized log…</div>`;
   state.modalLogText = "";
 
   try {
-    const res = await fetch(`${API_BASE}/playability/log/${encodeURIComponent(logId)}`, {
-      headers: { accept: "application/json" },
-    });
+    const res = await fetch(`${API_BASE}/playability/log/${encodeURIComponent(logId)}`, { headers: { accept: "application/json" } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const payload = await res.json();
-    const metaParts = [
-      payload.minivi_version,
-      payload.gpu,
-      formatRes(payload.res),
-      formatRt(payload.rt_mode),
-      payload.avg_fps != null ? `${payload.avg_fps} avg FPS` : null,
-    ].filter(Boolean);
-    els.logModalMeta.textContent = metaParts.join(" · ");
-    state.modalLogText = payload.log_text || "(Empty log)";
+    const p = await res.json();
+    els.logModalMeta.textContent = [p.minivi_version, p.gpu, formatRes(p.res), formatRt(p.rt_mode), p.avg_fps != null ? `${p.avg_fps} fps` : null].filter(Boolean).join(" · ");
+    state.modalLogText = p.log_text || "";
     renderLogLines();
   } catch (err) {
-    els.logModalMeta.textContent = "Failed to load log";
-    els.logContentWrap.textContent = `Could not load sanitized log #${logId}: ${err.message}`;
+    els.logModalMeta.textContent = "error";
+    els.logContentWrap.innerHTML = `<div class="empty">Failed to load log #${esc(logId)} (${esc(err.message)})</div>`;
   }
 }
 
@@ -592,42 +522,24 @@ function bindEvents() {
   els.tabGpus.addEventListener("click", () => switchTab("gpus"));
   els.tabRuns.addEventListener("click", () => switchTab("runs"));
 
-  els.searchInput.addEventListener("input", () => {
-    state.filters.search = els.searchInput.value;
-    renderTables();
-  });
-
-  els.versionSelect.addEventListener("change", () => {
-    state.filters.version = els.versionSelect.value;
-    renderTables();
-  });
-
-  els.hasLogToggle.addEventListener("change", () => {
-    state.filters.hasLog = els.hasLogToggle.checked;
-    renderTables();
-  });
+  els.searchInput.addEventListener("input", () => { state.filters.search = els.searchInput.value; renderTables(); });
+  els.versionSelect.addEventListener("change", () => { state.filters.version = els.versionSelect.value; renderTables(); });
+  els.vendorSelect.addEventListener("change", () => { state.filters.vendor = els.vendorSelect.value; renderTables(); });
+  els.vramSelect.addEventListener("change", () => { state.filters.vram = els.vramSelect.value; renderTables(); });
+  els.resSelect.addEventListener("change", () => { state.filters.res = els.resSelect.value; renderTables(); });
+  els.rtSelect.addEventListener("change", () => { state.filters.rt = els.rtSelect.value; renderTables(); });
+  els.hasLogToggle.addEventListener("change", () => { state.filters.hasLog = els.hasLogToggle.checked; renderTables(); });
 
   els.clearFiltersBtn.addEventListener("click", () => {
     state.filters = { search: "", version: "all", vendor: "all", vram: "all", res: "all", rt: "all", hasLog: false };
     els.searchInput.value = "";
     els.versionSelect.value = "all";
+    els.vendorSelect.value = "all";
+    els.vramSelect.value = "all";
+    els.resSelect.value = "all";
+    els.rtSelect.value = "all";
     els.hasLogToggle.checked = false;
-    document.querySelectorAll(".pill-group").forEach((grp) => {
-      grp.querySelectorAll(".pill").forEach((p) => p.classList.toggle("active", p.dataset.val === "all"));
-    });
     renderTables();
-  });
-
-  document.querySelectorAll(".pill-group").forEach((group) => {
-    const filterKey = group.getAttribute("data-filter");
-    group.addEventListener("click", (ev) => {
-      const btn = ev.target.closest(".pill");
-      if (!btn) return;
-      group.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      state.filters[filterKey] = btn.dataset.val;
-      renderTables();
-    });
   });
 
   document.querySelectorAll("th[data-sort]").forEach((th) => {
@@ -635,9 +547,8 @@ function bindEvents() {
       const tbl = th.getAttribute("data-table");
       const key = th.getAttribute("data-sort");
       const cur = state.sort[tbl];
-      if (cur.key === key) {
-        cur.dir = cur.dir === "desc" ? "asc" : "desc";
-      } else {
+      if (cur.key === key) cur.dir = cur.dir === "desc" ? "asc" : "desc";
+      else {
         cur.key = key;
         cur.dir = key === "gpu" || key === "res" || key === "exit_status" ? "asc" : "desc";
       }
@@ -656,19 +567,14 @@ function bindEvents() {
   });
 
   els.runsTbody.addEventListener("click", (ev) => {
-    const btn = ev.target.closest(".view-log-btn");
+    const btn = ev.target.closest(".log-btn");
     if (!btn) return;
     openLogModal(btn.getAttribute("data-log-id"));
   });
 
   els.closeLogModalBtn.addEventListener("click", closeLogModal);
-  els.logModal.addEventListener("click", (ev) => {
-    if (ev.target === els.logModal) closeLogModal();
-  });
-  document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && !els.logModal.classList.contains("hidden")) closeLogModal();
-  });
-
+  els.logModal.addEventListener("click", (ev) => { if (ev.target === els.logModal) closeLogModal(); });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !els.logModal.classList.contains("hidden")) closeLogModal(); });
   els.logSearchInput.addEventListener("input", renderLogLines);
   els.logFilterOnlyMatches.addEventListener("change", renderLogLines);
 
@@ -676,11 +582,10 @@ function bindEvents() {
     if (!state.modalLogText) return;
     try {
       await navigator.clipboard.writeText(state.modalLogText);
-      const prev = els.copyLogBtn.textContent;
-      els.copyLogBtn.textContent = "Copied!";
-      setTimeout(() => { els.copyLogBtn.textContent = prev; }, 1400);
+      els.copyLogBtn.textContent = "Copied";
+      setTimeout(() => { els.copyLogBtn.textContent = "Copy"; }, 1200);
     } catch {
-      els.copyLogBtn.textContent = "Copy failed";
+      els.copyLogBtn.textContent = "Failed";
     }
   });
 }

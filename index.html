@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261208-4" />
+  <link rel="stylesheet" href="./styles.css?v=20261208-5" />
 </head>
 <body>
   <header class="topbar">
@@ -116,6 +116,16 @@
             <option value="all">All Versions</option>
             <option value="v2.1">v2.1.x (All)</option>
           </select>
+          <select id="osSelect" class="field" aria-label="Operating System">
+            <option value="all">All OS</option>
+            <option value="win11">Windows 11</option>
+            <option value="win10">Windows 10</option>
+          </select>
+          <select id="d3d12Select" class="field" aria-label="D3D12 Runtime">
+            <option value="all">All D3D12</option>
+            <option value="agility">Agility SDK</option>
+            <option value="system">System D3D12</option>
+          </select>
           <select id="gpuSortSelect" class="field" aria-label="Sort GPUs">
             <option value="runs">Sort: Most Tested</option>
             <option value="score">Sort: Playability %</option>
@@ -157,6 +167,11 @@
             <option value="amd">AMD</option>
             <option value="intel">Intel</option>
           </select>
+          <select id="releaseOsSelect" class="field" aria-label="Release OS filter">
+            <option value="all">All OS</option>
+            <option value="win11">Windows 11</option>
+            <option value="win10">Windows 10</option>
+          </select>
         </div>
       </div>
 
@@ -182,6 +197,16 @@
             <input id="hasLogToggle" type="checkbox" />
             <span>Log Attached Only</span>
           </label>
+          <select id="runsOsSelect" class="field" aria-label="Runs Operating System">
+            <option value="all">All OS</option>
+            <option value="win11">Windows 11</option>
+            <option value="win10">Windows 10</option>
+          </select>
+          <select id="runsD3d12Select" class="field" aria-label="Runs D3D12 Runtime">
+            <option value="all">All D3D12</option>
+            <option value="agility">Agility SDK</option>
+            <option value="system">System D3D12</option>
+          </select>
           <select id="runsSortSelect" class="field" aria-label="Sort runs">
             <option value="recent">Sort: Most Recent</option>
             <option value="fps">Sort: Highest FPS</option>
@@ -284,6 +309,6 @@
     </footer>
   </main>
 
-  <script src="./app.js?v=20261208-4" defer></script>
+  <script src="./app.js?v=20261208-5" defer></script>
 </body>
 </html>

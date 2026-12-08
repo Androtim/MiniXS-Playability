@@ -15,12 +15,15 @@ const state = {
     res: "all",
     rt: "all",
     version: "all",
+    os: "all",
+    d3d12: "all",
     gpuSort: "runs",
     hasLog: false,
     runsSort: "recent",
     relRt: "all",
     relRes: "all",
     relVendor: "all",
+    relOs: "all",
   },
 };
 
@@ -54,6 +57,8 @@ const els = {
   resSelect: document.getElementById("resSelect"),
   rtSelect: document.getElementById("rtSelect"),
   versionSelect: document.getElementById("versionSelect"),
+  osSelect: document.getElementById("osSelect"),
+  d3d12Select: document.getElementById("d3d12Select"),
   gpuSortSelect: document.getElementById("gpuSortSelect"),
   resetFiltersBtn: document.getElementById("resetFiltersBtn"),
   gpuCardsList: document.getElementById("gpuCardsList"),
@@ -61,6 +66,7 @@ const els = {
   releaseRtSelect: document.getElementById("releaseRtSelect"),
   releaseResSelect: document.getElementById("releaseResSelect"),
   releaseVendorSelect: document.getElementById("releaseVendorSelect"),
+  releaseOsSelect: document.getElementById("releaseOsSelect"),
   releaseCardsList: document.getElementById("releaseCardsList"),
   runsHeading: document.getElementById("runsHeading"),
   runsToolbarMeta: document.getElementById("runsToolbarMeta"),
@@ -68,6 +74,8 @@ const els = {
   activeFilterText: document.getElementById("activeFilterText"),
   clearActiveFilterBtn: document.getElementById("clearActiveFilterBtn"),
   hasLogToggle: document.getElementById("hasLogToggle"),
+  runsOsSelect: document.getElementById("runsOsSelect"),
+  runsD3d12Select: document.getElementById("runsD3d12Select"),
   runsSortSelect: document.getElementById("runsSortSelect"),
   runsListPane: document.getElementById("runsListPane"),
   logTitle: document.getElementById("logTitle"),
@@ -347,6 +355,21 @@ function computePlayabilityMetrics(runs) {
   };
 }
 
+function matchesOs(osVal, filterOs) {
+  if (filterOs === "all") return true;
+  const s = String(osVal || "").toLowerCase();
+  if (filterOs === "win11") return s.includes("11");
+  if (filterOs === "win10") return s.includes("10");
+  return true;
+}
+
+function formatOsShort(osVal) {
+  const s = String(osVal || "").toLowerCase();
+  if (s.includes("11")) return "Win11";
+  if (s.includes("10")) return "Win10";
+  return osVal ? String(osVal) : "";
+}
+
 function getFilteredRuns() {
   const runs = state.data?.runs || [];
   const f = state.filters;
@@ -359,8 +382,10 @@ function getFilteredRuns() {
     if (f.res !== "all" && resKey(r.res) !== f.res) return false;
     if (f.rt === "on" && String(r.rt_mode || "off") === "off") return false;
     if (f.rt === "off" && String(r.rt_mode || "off") !== "off") return false;
+    if (!matchesOs(r.os, f.os)) return false;
+    if (f.d3d12 !== "all" && String(r.d3d12_mode || "") !== f.d3d12) return false;
     if (q) {
-      const hay = `${r.gpu || ""} ${r.cpu || ""} ${r.minivi_version || ""} ${r.driver || ""}`.toLowerCase();
+      const hay = `${r.gpu || ""} ${r.cpu || ""} ${r.minivi_version || ""} ${r.driver || ""} ${r.os || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -547,6 +572,7 @@ function renderReleases() {
     if (f.relRt === "off" && String(r.rt_mode || "off") !== "off") return false;
     if (f.relRes !== "all" && resKey(r.res) !== f.relRes) return false;
     if (f.relVendor !== "all" && detectVendor(r.gpu) !== f.relVendor) return false;
+    if (!matchesOs(r.os, f.relOs)) return false;
     return true;
   });
 
@@ -676,6 +702,8 @@ function renderRuns() {
   if (state.filters.version !== "all") filterParts.push(state.filters.version);
   if (state.filters.vendor !== "all") filterParts.push(vendorLabel(state.filters.vendor));
   if (state.filters.rt !== "all") filterParts.push(state.filters.rt === "on" ? "RT On" : "RT Off");
+  if (state.filters.os !== "all") filterParts.push(state.filters.os === "win11" ? "Windows 11" : "Windows 10");
+  if (state.filters.d3d12 !== "all") filterParts.push(state.filters.d3d12 === "agility" ? "Agility SDK" : "System D3D12");
   if (filterParts.length) {
     els.activeFilterText.textContent = `Filter: ${filterParts.join(" · ")}`;
     els.activeFilterChip.classList.remove("hidden");
@@ -706,12 +734,16 @@ function renderRuns() {
         : "—";
       const range = r.min_fps != null && r.max_fps != null ? `${r.min_fps}–${r.max_fps}` : "";
       const hw = [r.gpu, r.cpu ? r.cpu.replace(/\(R\)|\(TM\)|Processor/gi, "").trim() : null].filter(Boolean).join(" · ");
+      const osTag = formatOsShort(r.os);
+      const d3dTag = r.d3d12_mode === "agility" ? "Agility SDK" : (r.d3d12_mode === "system" ? "System D3D12" : "");
 
       return `
         <article class="run-card ${selected ? "selected" : ""}" data-run-id="${esc(r.id)}">
           <div class="run-top">
             <div class="run-top-left">
               <span class="tag mono">${esc(r.minivi_version)}</span>
+              ${osTag ? `<span class="tag tag-muted mono">${esc(osTag)}</span>` : ""}
+              ${d3dTag ? `<span class="tag tag-rc mono">${esc(d3dTag)}</span>` : ""}
               <span class="run-cfg">${esc(cfg)}</span>
               <span class="run-date mono">· ${esc(formatAgoFromUnix(r.received_at) || r.day || "")}</span>
             </div>
@@ -859,6 +891,8 @@ function resetFilters() {
   state.filters.res = "all";
   state.filters.rt = "all";
   state.filters.version = "all";
+  state.filters.os = "all";
+  state.filters.d3d12 = "all";
   state.filters.hasLog = false;
   els.searchInput.value = "";
   els.vendorSelect.value = "all";
@@ -866,6 +900,10 @@ function resetFilters() {
   els.resSelect.value = "all";
   els.rtSelect.value = "all";
   els.versionSelect.value = "all";
+  if (els.osSelect) els.osSelect.value = "all";
+  if (els.d3d12Select) els.d3d12Select.value = "all";
+  if (els.runsOsSelect) els.runsOsSelect.value = "all";
+  if (els.runsD3d12Select) els.runsD3d12Select.value = "all";
   els.hasLogToggle.checked = false;
   renderGpus();
   renderRuns();
@@ -885,6 +923,24 @@ function bindEvents() {
   els.resSelect.addEventListener("change", () => { state.filters.res = els.resSelect.value; renderGpus(); renderRuns(); });
   els.rtSelect.addEventListener("change", () => { state.filters.rt = els.rtSelect.value; renderGpus(); renderRuns(); });
   els.versionSelect.addEventListener("change", () => { state.filters.version = els.versionSelect.value; renderGpus(); renderRuns(); });
+  const syncOs = (val) => {
+    state.filters.os = val;
+    if (els.osSelect) els.osSelect.value = val;
+    if (els.runsOsSelect) els.runsOsSelect.value = val;
+    renderGpus();
+    renderRuns();
+  };
+  const syncD3d12 = (val) => {
+    state.filters.d3d12 = val;
+    if (els.d3d12Select) els.d3d12Select.value = val;
+    if (els.runsD3d12Select) els.runsD3d12Select.value = val;
+    renderGpus();
+    renderRuns();
+  };
+  els.osSelect?.addEventListener("change", () => syncOs(els.osSelect.value));
+  els.runsOsSelect?.addEventListener("change", () => syncOs(els.runsOsSelect.value));
+  els.d3d12Select?.addEventListener("change", () => syncD3d12(els.d3d12Select.value));
+  els.runsD3d12Select?.addEventListener("change", () => syncD3d12(els.runsD3d12Select.value));
   els.gpuSortSelect.addEventListener("change", () => { state.filters.gpuSort = els.gpuSortSelect.value; renderGpus(); });
   els.resetFiltersBtn.addEventListener("click", resetFilters);
   els.clearActiveFilterBtn.addEventListener("click", resetFilters);
@@ -892,6 +948,7 @@ function bindEvents() {
   els.releaseRtSelect.addEventListener("change", () => { state.filters.relRt = els.releaseRtSelect.value; renderReleases(); });
   els.releaseResSelect.addEventListener("change", () => { state.filters.relRes = els.releaseResSelect.value; renderReleases(); });
   els.releaseVendorSelect.addEventListener("change", () => { state.filters.relVendor = els.releaseVendorSelect.value; renderReleases(); });
+  els.releaseOsSelect?.addEventListener("change", () => { state.filters.relOs = els.releaseOsSelect.value; renderReleases(); });
 
   els.hasLogToggle.addEventListener("change", () => { state.filters.hasLog = els.hasLogToggle.checked; renderRuns(); });
   els.runsSortSelect.addEventListener("change", () => { state.filters.runsSort = els.runsSortSelect.value; renderRuns(); });

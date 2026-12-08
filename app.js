@@ -179,13 +179,22 @@ function matchesVersion(ver, fVer) {
   return s === fVer;
 }
 
+function median(vals) {
+  if (!vals || !vals.length) return 0;
+  const s = vals.slice().sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
 /**
  * Objective Playability % (0-100) from calibrated runs:
- *  40% Frame rate (scaled to 30 FPS target, FG off)
+ *  40% Median frame rate (scaled to 30 FPS target, FG off; outlier-resistant)
  *  35% Crash-free rate
  *  15% DRED-free rate
  *  10% VRAM headroom (within card budget)
  * Stability guardrail: < 60% crash-free caps score at 59% ("Unstable").
+ * Sample-size confidence: < 5 runs gently shrinks > 72% scores toward 72%
+ * until 5 calibrated runs are logged so single-run outliers never skew rankings.
  */
 function computePlayabilityMetrics(runs) {
   if (!runs || !runs.length) {
@@ -200,6 +209,8 @@ function computePlayabilityMetrics(runs) {
       budgetMb: null,
       vramRatio: null,
       score: 0,
+      rawScore: 0,
+      lowSample: false,
       grade: "Rough",
       tone: "rough",
       segments: 1,
@@ -214,15 +225,17 @@ function computePlayabilityMetrics(runs) {
     };
   }
 
-  let fpsSum = 0, minFps = null, maxFps = null;
+  let minFps = null, maxFps = null;
   let cleanN = 0, dredN = 0, logCount = 0, latestTs = 0;
   let vramSum = 0, vramN = 0, budgetSum = 0, budgetN = 0, vramScoreSum = 0, vramScoreN = 0;
-  let rtOnN = 0, rtOnFpsSum = 0, rtOffN = 0, rtOffFpsSum = 0;
+  const allFps = [];
+  const rtOnFpsArr = [];
+  const rtOffFpsArr = [];
   const presetCounts = new Map();
 
   for (const r of runs) {
     const fps = Number(r.avg_fps || 0);
-    fpsSum += fps;
+    allFps.push(fps);
     if (r.min_fps != null && (minFps == null || r.min_fps < minFps)) minFps = Number(r.min_fps);
     if (r.max_fps != null && (maxFps == null || r.max_fps > maxFps)) maxFps = Number(r.max_fps);
     if (r.exit_status === "clean") cleanN++;
@@ -231,8 +244,8 @@ function computePlayabilityMetrics(runs) {
     if ((r.received_at || 0) > latestTs) latestTs = r.received_at;
 
     const isRt = String(r.rt_mode || "off") !== "off";
-    if (isRt) { rtOnN++; rtOnFpsSum += fps; }
-    else { rtOffN++; rtOffFpsSum += fps; }
+    if (isRt) rtOnFpsArr.push(fps);
+    else rtOffFpsArr.push(fps);
 
     const pTag = `${formatRes(r.res)} · ${formatRt(r.rt_mode)}`;
     presetCounts.set(pTag, (presetCounts.get(pTag) || 0) + 1);
@@ -254,7 +267,7 @@ function computePlayabilityMetrics(runs) {
   }
 
   const n = runs.length;
-  const avgFps = round1(fpsSum / n);
+  const avgFps = round1(median(allFps));
   const cleanPct = round1((cleanN / n) * 100);
   const dredPct = round1((dredN / n) * 100);
   const fpsPts = Math.min(1, avgFps / 30) * 40;
@@ -262,12 +275,17 @@ function computePlayabilityMetrics(runs) {
   const dredPts = (dredPct / 100) * 15;
   const vramPts = vramScoreN ? (vramScoreSum / vramScoreN) : 8;
 
-  let score = round1(Math.min(100, fpsPts + cleanPts + dredPts + vramPts));
+  let rawScore = round1(Math.min(100, fpsPts + cleanPts + dredPts + vramPts));
   let unstableCap = false;
   if (cleanPct < 60) {
-    score = Math.min(score, 59.0);
+    rawScore = Math.min(rawScore, 59.0);
     unstableCap = true;
   }
+
+  const lowSample = n < 5;
+  const score = (lowSample && !unstableCap && rawScore > 72.0)
+    ? round1((rawScore * n + 72.0 * 2) / (n + 2))
+    : rawScore;
 
   let grade, tone, segments;
   if (unstableCap) {
@@ -313,16 +331,18 @@ function computePlayabilityMetrics(runs) {
     budgetMb,
     vramRatio,
     score,
+    rawScore,
+    lowSample,
     grade,
     tone,
     segments,
     unstableCap,
     logCount,
     latestTs,
-    rtOnRuns: rtOnN,
-    rtOnFps: rtOnN ? round1(rtOnFpsSum / rtOnN) : null,
-    rtOffRuns: rtOffN,
-    rtOffFps: rtOffN ? round1(rtOffFpsSum / rtOffN) : null,
+    rtOnRuns: rtOnFpsArr.length,
+    rtOnFps: rtOnFpsArr.length ? round1(median(rtOnFpsArr)) : null,
+    rtOffRuns: rtOffFpsArr.length,
+    rtOffFps: rtOffFpsArr.length ? round1(median(rtOffFpsArr)) : null,
     topPreset,
   };
 }
@@ -467,6 +487,7 @@ function renderGpus() {
                 ${c.vramGb ? `<span class="tag mono">${esc(c.vramGb)} GB</span>` : ""}
                 <span class="tag tag-${esc(c.vendor)}">${esc(vendorLabel(c.vendor))}</span>
                 ${c.latestVer ? `<span class="tag tag-muted mono">${esc(c.latestVer)}</span>` : ""}
+                ${m.lowSample ? `<span class="tag tag-low" title="Fewer than 5 verified runs — confidence-weighted toward 72% until 5 runs are logged">Low sample</span>` : ""}
               </div>
               <div class="pw-grade-row">
                 ${renderSegments(m.segments, m.tone)}
@@ -476,8 +497,8 @@ function renderGpus() {
             </div>
 
             <div class="pw-score-col">
-              <div class="pw-pct mono t-${m.tone}" title="Playability score: 40% FPS + 35% Crash-Free + 15% DRED-Free + 10% VRAM">${esc(m.score.toFixed(1))}%</div>
-              <div class="pw-sub-metric mono">${esc(m.avgFps.toFixed(1))} fps · ${esc(m.topPreset || "Calibrated")}</div>
+              <div class="pw-pct mono t-${m.tone}" title="Playability score: 40% Median FPS + 35% Crash-Free + 15% DRED-Free + 10% VRAM${m.lowSample ? ` (confidence-weighted from ${m.rawScore.toFixed(1)}% for n=${m.runs})` : ""}">${esc(m.score.toFixed(1))}%</div>
+              <div class="pw-sub-metric mono">${esc(m.avgFps.toFixed(1))} med fps · ${esc(m.topPreset || "Calibrated")}</div>
             </div>
           </div>
 
@@ -585,6 +606,7 @@ function renderReleases() {
                 <h3 class="pw-name mono">${esc(ver)}</h3>
                 ${badgeHtml}
                 <span class="tag tag-muted mono">${esc(gpuCount)} GPU${gpuCount === 1 ? "" : "s"}</span>
+                ${m.lowSample ? `<span class="tag tag-low" title="Fewer than 5 verified runs — confidence-weighted toward 72% until 5 runs are logged">Low sample</span>` : ""}
                 ${deltaText}
               </div>
               <div class="pw-grade-row">
@@ -595,8 +617,8 @@ function renderReleases() {
             </div>
 
             <div class="pw-score-col">
-              <div class="pw-pct mono t-${m.tone}">${esc(m.score.toFixed(1))}%</div>
-              <div class="pw-sub-metric mono">${esc(m.avgFps.toFixed(1))} avg fps</div>
+              <div class="pw-pct mono t-${m.tone}" title="${m.lowSample ? `Confidence-weighted from ${m.rawScore.toFixed(1)}% (n=${m.runs} < 5)` : "Objective score from calibrated runs"}">${esc(m.score.toFixed(1))}%</div>
+              <div class="pw-sub-metric mono">${esc(m.avgFps.toFixed(1))} med fps</div>
             </div>
           </div>
 
@@ -604,7 +626,7 @@ function renderReleases() {
             <div class="bar-row">
               <span class="bar-label">Frame rate</span>
               <div class="bar-track"><div class="bar-fill fill-${fpsTone}" style="width:${fpsPct}%"></div></div>
-              <span class="bar-val mono">${esc(m.avgFps.toFixed(1))} fps avg</span>
+              <span class="bar-val mono">${esc(m.avgFps.toFixed(1))} fps med</span>
             </div>
             <div class="bar-row">
               <span class="bar-label">Crash-free rate</span>

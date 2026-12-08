@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261208-3" />
+  <link rel="stylesheet" href="./styles.css?v=20261208-4" />
 </head>
 <body>
   <header class="topbar">
@@ -229,8 +229,8 @@
             <div class="formula-row">
               <span class="formula-weight mono">40%</span>
               <div>
-                <strong>Frame Rate (target 30 FPS, Frame Gen off)</strong>
-                <p>Scales linearly up to 30 avg FPS (`min(avg_fps / 30, 1) × 40`). Frame Generation sessions are excluded so numbers stay apples-to-apples.</p>
+                <strong>Median Frame Rate (target 30 FPS, Frame Gen off)</strong>
+                <p>Uses median session FPS (`min(median_fps / 30, 1) × 40`) so a single pause-screen or outlier run cannot skew a GPU or release score. Frame Generation sessions are excluded.</p>
               </div>
             </div>
             <div class="formula-row">
@@ -256,7 +256,7 @@
             </div>
           </div>
           <p class="cal-note">
-            <strong>Stability Guardrail:</strong> Any GPU or release with <code>&lt; 60%</code> crash-free rate is automatically capped at <strong>Unstable</strong> (max 59%) regardless of raw FPS so high-FPS crashing setups are never mislabeled as Playable or Great.
+            <strong>Guardrails:</strong> Any GPU or release with <code>&lt; 60%</code> crash-free rate is capped at <strong>Unstable</strong> (max 59%). Entries with <code>&lt; 5</code> verified runs are marked <strong>Low sample</strong> and confidence-weighted toward 72% until 5 runs are logged so single-run test builds don't outrank proven releases.
           </p>
         </article>
 
@@ -284,6 +284,6 @@
     </footer>
   </main>
 
-  <script src="./app.js?v=20261208-3" defer></script>
+  <script src="./app.js?v=20261208-4" defer></script>
 </body>
 </html>

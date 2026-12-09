@@ -355,19 +355,42 @@ function computePlayabilityMetrics(runs) {
   };
 }
 
+function isLinuxOs(osVal) {
+  const s = String(osVal || "").trim().toLowerCase();
+  if (!s) return false;
+  if (s.includes("windows") || /^win\s*1[01]\b/.test(s) || s.includes("macos") || s.includes("darwin")) {
+    return false;
+  }
+  return true;
+}
+
 function matchesOs(osVal, filterOs) {
   if (filterOs === "all") return true;
-  const s = String(osVal || "").toLowerCase();
-  if (filterOs === "win11") return s.includes("11");
-  if (filterOs === "win10") return s.includes("10");
+  const s = String(osVal || "").trim().toLowerCase();
+  if (filterOs === "win11") return s.includes("windows") && s.includes("11");
+  if (filterOs === "win10") return s.includes("windows") && s.includes("10");
+  if (filterOs === "linux") return isLinuxOs(osVal);
   return true;
 }
 
 function formatOsShort(osVal) {
-  const s = String(osVal || "").toLowerCase();
-  if (s.includes("11")) return "Win11";
-  if (s.includes("10")) return "Win10";
-  return osVal ? String(osVal) : "";
+  const raw = String(osVal || "").trim();
+  const s = raw.toLowerCase();
+  if (!raw) return "";
+  if (s.includes("windows") && s.includes("11")) return "Win11";
+  if (s.includes("windows") && s.includes("10")) return "Win10";
+  if (isLinuxOs(raw)) {
+    const clean = raw.length > 22 ? `${raw.slice(0, 21)}…` : raw;
+    return s.includes("linux") ? clean : `Linux · ${clean}`;
+  }
+  return raw;
+}
+
+function osFilterLabel(filterOs) {
+  if (filterOs === "win11") return "Windows 11";
+  if (filterOs === "win10") return "Windows 10";
+  if (filterOs === "linux") return "Linux (Wine / Proton)";
+  return filterOs;
 }
 
 function getFilteredRuns() {
@@ -459,13 +482,19 @@ function renderGpus() {
     const m = computePlayabilityMetrics(gRuns);
     let vramGb = null;
     let latestVer = "";
+    let linuxRuns = 0;
+    let linuxDistro = "";
     for (const r of gRuns) {
       if (r.vram_gb != null && (vramGb == null || r.vram_gb > vramGb)) vramGb = r.vram_gb;
       if (r.minivi_version && (!latestVer || compareSemverDesc(r.minivi_version, latestVer) < 0)) {
         latestVer = r.minivi_version;
       }
+      if (isLinuxOs(r.os)) {
+        linuxRuns++;
+        if (!linuxDistro && r.os) linuxDistro = String(r.os).trim();
+      }
     }
-    cards.push({ gpu, vendor: detectVendor(gpu), vramGb, latestVer, m });
+    cards.push({ gpu, vendor: detectVendor(gpu), vramGb, latestVer, linuxRuns, linuxDistro, m });
   }
 
   const sortMode = state.filters.gpuSort;
@@ -503,6 +532,12 @@ function renderGpus() {
         : `${m.runs} verified run${m.runs === 1 ? "" : "s"} · ${m.dredPct}% DRED-free`;
       const ago = m.latestTs ? `Updated ${formatAgoFromUnix(m.latestTs)}` : "";
 
+      const linuxTag = c.linuxRuns > 0
+        ? (c.linuxRuns === m.runs
+          ? `<span class="tag tag-linux mono" title="Verified Linux (Wine / Proton) runs">${esc(formatOsShort(c.linuxDistro || "Linux"))}</span>`
+          : `<span class="tag tag-linux mono" title="${esc(c.linuxRuns)} verified Linux (Wine / Proton) run(s)">Linux · ${esc(c.linuxRuns)}</span>`)
+        : "";
+
       return `
         <article class="pw-card ${idx === 0 ? "pw-card-featured" : ""}">
           <div class="pw-head">
@@ -511,6 +546,7 @@ function renderGpus() {
                 <h3 class="pw-name">${esc(c.gpu)}</h3>
                 ${c.vramGb ? `<span class="tag mono">${esc(c.vramGb)} GB</span>` : ""}
                 <span class="tag tag-${esc(c.vendor)}">${esc(vendorLabel(c.vendor))}</span>
+                ${linuxTag}
                 ${c.latestVer ? `<span class="tag tag-muted mono">${esc(c.latestVer)}</span>` : ""}
                 ${m.lowSample ? `<span class="tag tag-low" title="Fewer than 5 verified runs — confidence-weighted toward 72% until 5 runs are logged">Low sample</span>` : ""}
               </div>
@@ -623,6 +659,7 @@ function renderReleases() {
 
       const rtOnStr = m.rtOnRuns ? `RT on · ${m.rtOnRuns} (${m.rtOnFps} fps)` : "RT on · 0";
       const rtOffStr = m.rtOffRuns ? `RT off · ${m.rtOffRuns} (${m.rtOffFps} fps)` : "RT off · 0";
+      const relLinuxCount = vRuns.filter((r) => isLinuxOs(r.os)).length;
 
       return `
         <article class="pw-card ${idx === 0 ? "pw-card-featured" : ""}">
@@ -670,6 +707,7 @@ function renderReleases() {
             <div class="pw-meta-chips">
               <span class="meta-pill mono">${esc(rtOnStr)}</span>
               <span class="meta-pill mono">${esc(rtOffStr)}</span>
+              ${relLinuxCount > 0 ? `<span class="tag tag-linux mono">Linux · ${esc(relLinuxCount)}</span>` : ""}
               ${m.latestTs ? `<span class="pw-foot-note mono">Last run ${esc(formatAgoFromUnix(m.latestTs))}</span>` : ""}
             </div>
             <div class="pw-actions">
@@ -702,7 +740,7 @@ function renderRuns() {
   if (state.filters.version !== "all") filterParts.push(state.filters.version);
   if (state.filters.vendor !== "all") filterParts.push(vendorLabel(state.filters.vendor));
   if (state.filters.rt !== "all") filterParts.push(state.filters.rt === "on" ? "RT On" : "RT Off");
-  if (state.filters.os !== "all") filterParts.push(state.filters.os === "win11" ? "Windows 11" : "Windows 10");
+  if (state.filters.os !== "all") filterParts.push(osFilterLabel(state.filters.os));
   if (state.filters.d3d12 !== "all") filterParts.push(state.filters.d3d12 === "agility" ? "Agility SDK" : "System D3D12");
   if (filterParts.length) {
     els.activeFilterText.textContent = `Filter: ${filterParts.join(" · ")}`;
@@ -735,6 +773,7 @@ function renderRuns() {
       const range = r.min_fps != null && r.max_fps != null ? `${r.min_fps}–${r.max_fps}` : "";
       const hw = [r.gpu, r.cpu ? r.cpu.replace(/\(R\)|\(TM\)|Processor/gi, "").trim() : null].filter(Boolean).join(" · ");
       const osTag = formatOsShort(r.os);
+      const osTagClass = isLinuxOs(r.os) ? "tag tag-linux mono" : "tag tag-muted mono";
       const d3dTag = r.d3d12_mode === "agility" ? "Agility SDK" : (r.d3d12_mode === "system" ? "System D3D12" : "");
 
       return `
@@ -742,7 +781,7 @@ function renderRuns() {
           <div class="run-top">
             <div class="run-top-left">
               <span class="tag mono">${esc(r.minivi_version)}</span>
-              ${osTag ? `<span class="tag tag-muted mono">${esc(osTag)}</span>` : ""}
+              ${osTag ? `<span class="${osTagClass}">${esc(osTag)}</span>` : ""}
               ${d3dTag ? `<span class="tag tag-rc mono">${esc(d3dTag)}</span>` : ""}
               <span class="run-cfg">${esc(cfg)}</span>
               <span class="run-date mono">· ${esc(formatAgoFromUnix(r.received_at) || r.day || "")}</span>

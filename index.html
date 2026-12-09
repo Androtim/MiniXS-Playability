@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261208-5" />
+  <link rel="stylesheet" href="./styles.css?v=20261209-1" />
 </head>
 <body>
   <header class="topbar">
@@ -57,7 +57,7 @@
           Does MiniXS run on your GPU? <span id="heroVerdict" class="hero-verdict">Mostly.</span>
         </h1>
         <p class="hero-sub">
-          Auto-collected from official MiniXS-Launcher sessions. Frame Gen off, ≥ 180s in-world, official builds only, with server-scrubbed log proof attached.
+          Auto-collected from official MiniXS-Launcher sessions across Windows 10/11 and Linux (Wine / Proton). Frame Gen off, ≥ 180s in-world, official builds only, with server-scrubbed log proof attached.
         </p>
       </div>
 
@@ -120,6 +120,7 @@
             <option value="all">All OS</option>
             <option value="win11">Windows 11</option>
             <option value="win10">Windows 10</option>
+            <option value="linux">Linux (Wine / Proton)</option>
           </select>
           <select id="d3d12Select" class="field" aria-label="D3D12 Runtime">
             <option value="all">All D3D12</option>
@@ -171,6 +172,7 @@
             <option value="all">All OS</option>
             <option value="win11">Windows 11</option>
             <option value="win10">Windows 10</option>
+            <option value="linux">Linux (Wine / Proton)</option>
           </select>
         </div>
       </div>
@@ -201,6 +203,7 @@
             <option value="all">All OS</option>
             <option value="win11">Windows 11</option>
             <option value="win10">Windows 10</option>
+            <option value="linux">Linux (Wine / Proton)</option>
           </select>
           <select id="runsD3d12Select" class="field" aria-label="Runs D3D12 Runtime">
             <option value="all">All D3D12</option>
@@ -288,9 +291,10 @@
         <article class="cal-card">
           <h2>Calibration &amp; Privacy Rules</h2>
           <ul class="cal-list">
-            <li><strong>Official Builds Only:</strong> Only signed/tagged official MiniXS releases (`vX.Y.Z`, `-rc.N`, `-test.N`) are accepted; custom or dirty local builds are filtered out.</li>
-            <li><strong>Verified In-World Runs:</strong> Requires <code>≥ 180 seconds</code> active duration, <code>≥ 4000 MB</code> peak VRAM footprint, and realistic in-world FPS (`1–65 FPS` with FG off) to exclude menu-only sessions.</li>
-            <li><strong>Zero Login / Zero PII:</strong> No user accounts, no `install_id`, no usernames, no IP addresses, and no game screenshots or media are exposed.</li>
+            <li><strong>Official Builds Only:</strong> Only signed/tagged official MiniXS releases (<code>vX.Y.Z</code>, <code>-rc.N</code>, <code>-test.N</code>) are accepted; custom or dirty local builds are filtered out.</li>
+            <li><strong>Windows &amp; Linux (Wine / Proton):</strong> Verified sessions from Windows 10, Windows 11, and Linux distributions running MiniXS through Wine, Proton, or <code>umu-run</code> (beta) are tracked and filterable by OS.</li>
+            <li><strong>Verified In-World Runs:</strong> Requires <code>≥ 180 seconds</code> active duration, <code>≥ 4000 MB</code> peak VRAM footprint, and realistic in-world FPS (<code>1–65 FPS</code> with FG off) to exclude menu-only sessions.</li>
+            <li><strong>Zero Login / Zero PII:</strong> No user accounts, no <code>install_id</code>, no usernames, no IP addresses, and no game screenshots or media are exposed.</li>
             <li><strong>Server-Side Log Scrubbing:</strong> Every public log served from <code>api.minixs.dev/playability/log/:id</code> is scrubbed server-side to remove file paths, user folders, emails, non-telemetry identifiers, and module hashes.</li>
           </ul>
           <div class="grade-scale">
@@ -309,6 +313,6 @@
     </footer>
   </main>
 
-  <script src="./app.js?v=20261208-5" defer></script>
+  <script src="./app.js?v=20261209-1" defer></script>
 </body>
 </html>

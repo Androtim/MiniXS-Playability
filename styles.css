@@ -496,6 +496,7 @@ html, body {
 .tag-rc { background: #1e2942; color: #93c5fd; border-color: var(--border-accent); }
 .tag-stable { background: #0f291e; color: #4ade80; border-color: #1e4d37; }
 .tag-low { background: #262012; color: #fbbf24; border-color: #4f3d16; }
+.tag-linux { background: #221a36; color: #c4b5fd; border-color: #45356e; }
 
 .pw-grade-row {
   display: flex;

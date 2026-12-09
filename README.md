@@ -19,7 +19,7 @@ Every run listed on MiniXS Playability is collected automatically from official 
 Zero-build static site (`index.html`, `styles.css`, `app.js`, `_headers`) ready for Cloudflare Pages with no build step required.
 
 ## Credits & Acknowledgements
-- **Crowdsourced Shader / Pipeline Hash Catalogue (`pipelines/catalog.json`):** Inspired by **[Kelvaroq](https://fluxer.com/)** (Antoine & the Kelvaroq team), who originally came up with the idea of crowdsourcing only compiled shader/pipeline hashes from playtests to eliminate mid-session compilation stutters for everyone.
+- **Crowdsourced Shader / Pipeline Hash Catalogue (`pipelines/catalog.json`):** Inspired by **[Kelvaroq](https://kelvaroq.eu)** (Antoine & the Kelvaroq team), who originally came up with the idea of crowdsourcing only compiled shader/pipeline hashes from playtests to eliminate mid-session compilation stutters for everyone.
 
 ## License
 GNU General Public License v3.0 or later ([LICENSE](./LICENSE)).

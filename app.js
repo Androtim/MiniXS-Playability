@@ -20,6 +20,7 @@ const state = {
     gpuSort: "runs",
     hasLog: false,
     runsSort: "recent",
+    relChannel: "all",
     relRt: "all",
     relRes: "all",
     relVendor: "all",
@@ -63,6 +64,7 @@ const els = {
   resetFiltersBtn: document.getElementById("resetFiltersBtn"),
   gpuCardsList: document.getElementById("gpuCardsList"),
   releaseToolbarMeta: document.getElementById("releaseToolbarMeta"),
+  releaseChannelSelect: document.getElementById("releaseChannelSelect"),
   releaseRtSelect: document.getElementById("releaseRtSelect"),
   releaseResSelect: document.getElementById("releaseResSelect"),
   releaseVendorSelect: document.getElementById("releaseVendorSelect"),
@@ -600,6 +602,13 @@ function renderGpus() {
     .join("");
 }
 
+function classifyReleaseChannel(ver) {
+  const s = String(ver || "").trim();
+  if (!s.includes("-")) return "stable";
+  if (/-(rc|beta)\.\d+/i.test(s)) return "beta";
+  return "test";
+}
+
 function renderReleases() {
   const allRuns = state.data?.runs || [];
   const f = state.filters;
@@ -620,9 +629,15 @@ function renderReleases() {
     byVer.get(v).push(r);
   }
 
-  const versions = Array.from(byVer.keys()).sort(compareSemverDesc);
-  els.tabReleaseCount.textContent = String(versions.length);
-  els.releaseToolbarMeta.textContent = `${versions.length} official releases · ${filtered.length} calibrated runs`;
+  const allVersions = Array.from(byVer.keys()).sort(compareSemverDesc);
+  const versions =
+    f.relChannel === "all"
+      ? allVersions
+      : allVersions.filter((v) => classifyReleaseChannel(v) === f.relChannel);
+
+  const visibleRunCount = versions.reduce((sum, v) => sum + (byVer.get(v)?.length || 0), 0);
+  els.tabReleaseCount.textContent = String(allVersions.length);
+  els.releaseToolbarMeta.textContent = `${versions.length} official release${versions.length === 1 ? "" : "s"} · ${visibleRunCount} calibrated run${visibleRunCount === 1 ? "" : "s"}`;
 
   if (!versions.length) {
     els.releaseCardsList.innerHTML = `<div class="empty-card">No release runs match the active filters.</div>`;
@@ -634,88 +649,156 @@ function renderReleases() {
   const latestStable = state.data?.summary?.latest_stable || "v2.0.2";
   const latestRc = state.data?.summary?.latest_rc || "";
 
-  els.releaseCardsList.innerHTML = versions
-    .map((ver, idx) => {
-      const vRuns = byVer.get(ver);
-      const m = computePlayabilityMetrics(vRuns);
-      const gpuCount = new Set(vRuns.map((r) => r.gpu)).size;
-      const fpsPct = Math.min(100, Math.round((m.avgFps / 35) * 100));
-      const fpsTone = toneForFps(m.avgFps);
-      const cleanTone = toneForPct(m.cleanPct);
-      const dredTone = toneForPct(m.dredPct);
+  const renderCard = (ver, featured) => {
+    const vRuns = byVer.get(ver);
+    const m = computePlayabilityMetrics(vRuns);
+    const gpuCount = new Set(vRuns.map((r) => r.gpu)).size;
+    const fpsPct = Math.min(100, Math.round((m.avgFps / 35) * 100));
+    const fpsTone = toneForFps(m.avgFps);
+    const cleanTone = toneForPct(m.cleanPct);
+    const dredTone = toneForPct(m.dredPct);
+    const channel = classifyReleaseChannel(ver);
 
-      let badgeHtml = "";
-      if (ver === latestRc) badgeHtml = `<span class="tag tag-rc">Latest RC</span>`;
-      else if (ver === latestStable) badgeHtml = `<span class="tag tag-stable">Stable</span>`;
-      else if (ver.includes("-")) badgeHtml = `<span class="tag tag-muted">Pre-release</span>`;
-      else badgeHtml = `<span class="tag tag-muted">Release</span>`;
+    let badgeHtml = "";
+    if (ver === latestRc) badgeHtml = `<span class="tag tag-rc">Latest Beta / RC</span>`;
+    else if (ver === latestStable) badgeHtml = `<span class="tag tag-stable">Latest Stable</span>`;
+    else if (channel === "stable") badgeHtml = `<span class="tag tag-stable">Public</span>`;
+    else if (channel === "beta") badgeHtml = `<span class="tag tag-rc">Beta / RC</span>`;
+    else badgeHtml = `<span class="tag tag-muted">Test Build</span>`;
 
-      let deltaText = "";
-      if (baselineScore != null && ver !== "v2.0.2") {
-        const d = round1(m.score - baselineScore);
-        const cls = d >= 0 ? "t-great" : "t-rough";
-        deltaText = `<span class="mono ${cls}">${d >= 0 ? "+" : ""}${d}% vs v2.0.2</span>`;
+    let deltaText = "";
+    if (baselineScore != null && ver !== "v2.0.2") {
+      const d = round1(m.score - baselineScore);
+      const cls = d >= 0 ? "t-great" : "t-rough";
+      deltaText = `<span class="mono ${cls}">${d >= 0 ? "+" : ""}${d}% vs v2.0.2</span>`;
+    }
+
+    const rtOnStr = m.rtOnRuns ? `RT on · ${m.rtOnRuns} (${m.rtOnFps} fps)` : "RT on · 0";
+    const rtOffStr = m.rtOffRuns ? `RT off · ${m.rtOffRuns} (${m.rtOffFps} fps)` : "RT off · 0";
+    const relLinuxCount = vRuns.filter((r) => isLinuxOs(r.os)).length;
+
+    return `
+      <article class="pw-card ${featured ? "pw-card-featured" : ""}">
+        <div class="pw-head">
+          <div class="pw-id">
+            <div class="pw-title-row">
+              <h3 class="pw-name mono">${esc(ver)}</h3>
+              ${badgeHtml}
+              <span class="tag tag-muted mono">${esc(gpuCount)} GPU${gpuCount === 1 ? "" : "s"}</span>
+              ${m.lowSample ? `<span class="tag tag-low" title="Fewer than 5 verified runs — confidence-weighted toward 72% until 5 runs are logged">Low sample</span>` : ""}
+              ${deltaText}
+            </div>
+            <div class="pw-grade-row">
+              ${renderSegments(m.segments, m.tone)}
+              <span class="pw-grade-label t-${m.tone}">${esc(m.grade)}</span>
+              <span class="pw-grade-sub">· ${esc(m.runs)} calibrated run${m.runs === 1 ? "" : "s"} · ${esc(m.logCount)} scrubbed log${m.logCount === 1 ? "" : "s"}</span>
+            </div>
+          </div>
+
+          <div class="pw-score-col">
+            <div class="pw-pct mono t-${m.tone}" title="${m.lowSample ? `Confidence-weighted from ${m.rawScore.toFixed(1)}% (n=${m.runs} < 5)` : "Objective score from calibrated runs"}">${esc(m.score.toFixed(1))}%</div>
+            <div class="pw-sub-metric mono">${esc(m.avgFps.toFixed(1))} med fps</div>
+          </div>
+        </div>
+
+        <div class="pw-bars">
+          <div class="bar-row">
+            <span class="bar-label">Frame rate</span>
+            <div class="bar-track"><div class="bar-fill fill-${fpsTone}" style="width:${fpsPct}%"></div></div>
+            <span class="bar-val mono">${esc(m.avgFps.toFixed(1))} fps med</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">Crash-free rate</span>
+            <div class="bar-track"><div class="bar-fill fill-${cleanTone}" style="width:${Math.round(m.cleanPct)}%"></div></div>
+            <span class="bar-val mono t-${cleanTone}">${esc(m.cleanPct.toFixed(1))}% clean</span>
+          </div>
+          <div class="bar-row">
+            <span class="bar-label">DRED-free rate</span>
+            <div class="bar-track"><div class="bar-fill fill-${dredTone}" style="width:${Math.round(m.dredPct)}%"></div></div>
+            <span class="bar-val mono t-${dredTone}">${esc(m.dredPct.toFixed(1))}% DRED-free</span>
+          </div>
+        </div>
+
+        <div class="pw-foot">
+          <div class="pw-meta-chips">
+            <span class="meta-pill mono">${esc(rtOnStr)}</span>
+            <span class="meta-pill mono">${esc(rtOffStr)}</span>
+            ${relLinuxCount > 0 ? `<span class="tag tag-linux mono">Linux · ${esc(relLinuxCount)}</span>` : ""}
+            ${m.latestTs ? `<span class="pw-foot-note mono">Last run ${esc(formatAgoFromUnix(m.latestTs))}</span>` : ""}
+          </div>
+          <div class="pw-actions">
+            <button class="btn-outline rel-gpus-btn" data-ver="${esc(ver)}" type="button">Filter GPUs</button>
+            <button class="btn-solid rel-runs-btn" data-ver="${esc(ver)}" type="button">Inspect Runs (${esc(m.runs)})</button>
+          </div>
+        </div>
+      </article>
+    `;
+  };
+
+  const groups = [
+    {
+      key: "stable",
+      title: "Stable / Public Releases",
+      desc: "Official general-availability releases recommended for most players.",
+      accent: "group-stable",
+      collapsible: false,
+      items: versions.filter((v) => classifyReleaseChannel(v) === "stable"),
+    },
+    {
+      key: "beta",
+      title: "Beta & Release Candidates",
+      desc: "Pre-release RC & beta builds currently soaking with testers.",
+      accent: "group-beta",
+      collapsible: false,
+      items: versions.filter((v) => classifyReleaseChannel(v) === "beta"),
+    },
+    {
+      key: "test",
+      title: "Test Builds",
+      desc: "Experimental and ad-hoc test builds.",
+      accent: "group-test",
+      collapsible: f.relChannel === "all",
+      items: versions.filter((v) => classifyReleaseChannel(v) === "test"),
+    },
+  ].filter((g) => g.items.length > 0);
+
+  els.releaseCardsList.innerHTML = groups
+    .map((g) => {
+      const gRuns = g.items.reduce((sum, v) => sum + (byVer.get(v)?.length || 0), 0);
+      const countLabel = `${g.items.length} build${g.items.length === 1 ? "" : "s"} · ${gRuns} run${gRuns === 1 ? "" : "s"}`;
+      const cardsHtml = g.items
+        .map((ver, idx) => renderCard(ver, idx === 0 && (g.key === "stable" || g.key === "beta")))
+        .join("");
+
+      if (g.collapsible) {
+        return `
+          <details class="release-group release-group-collapsible ${g.accent}">
+            <summary class="release-group-head release-group-summary">
+              <div class="release-group-title-wrap">
+                <span class="release-group-caret" aria-hidden="true">▸</span>
+                <div>
+                  <h3 class="release-group-title">${esc(g.title)}</h3>
+                  <p class="release-group-desc">${esc(g.desc)}</p>
+                </div>
+              </div>
+              <span class="meta-chip mono">${esc(countLabel)}</span>
+            </summary>
+            <div class="cards-stack release-group-body">${cardsHtml}</div>
+          </details>
+        `;
       }
 
-      const rtOnStr = m.rtOnRuns ? `RT on · ${m.rtOnRuns} (${m.rtOnFps} fps)` : "RT on · 0";
-      const rtOffStr = m.rtOffRuns ? `RT off · ${m.rtOffRuns} (${m.rtOffFps} fps)` : "RT off · 0";
-      const relLinuxCount = vRuns.filter((r) => isLinuxOs(r.os)).length;
-
       return `
-        <article class="pw-card ${idx === 0 ? "pw-card-featured" : ""}">
-          <div class="pw-head">
-            <div class="pw-id">
-              <div class="pw-title-row">
-                <h3 class="pw-name mono">${esc(ver)}</h3>
-                ${badgeHtml}
-                <span class="tag tag-muted mono">${esc(gpuCount)} GPU${gpuCount === 1 ? "" : "s"}</span>
-                ${m.lowSample ? `<span class="tag tag-low" title="Fewer than 5 verified runs — confidence-weighted toward 72% until 5 runs are logged">Low sample</span>` : ""}
-                ${deltaText}
-              </div>
-              <div class="pw-grade-row">
-                ${renderSegments(m.segments, m.tone)}
-                <span class="pw-grade-label t-${m.tone}">${esc(m.grade)}</span>
-                <span class="pw-grade-sub">· ${esc(m.runs)} calibrated run${m.runs === 1 ? "" : "s"} · ${esc(m.logCount)} scrubbed log${m.logCount === 1 ? "" : "s"}</span>
-              </div>
+        <section class="release-group ${g.accent}">
+          <div class="release-group-head">
+            <div>
+              <h3 class="release-group-title">${esc(g.title)}</h3>
+              <p class="release-group-desc">${esc(g.desc)}</p>
             </div>
-
-            <div class="pw-score-col">
-              <div class="pw-pct mono t-${m.tone}" title="${m.lowSample ? `Confidence-weighted from ${m.rawScore.toFixed(1)}% (n=${m.runs} < 5)` : "Objective score from calibrated runs"}">${esc(m.score.toFixed(1))}%</div>
-              <div class="pw-sub-metric mono">${esc(m.avgFps.toFixed(1))} med fps</div>
-            </div>
+            <span class="meta-chip mono">${esc(countLabel)}</span>
           </div>
-
-          <div class="pw-bars">
-            <div class="bar-row">
-              <span class="bar-label">Frame rate</span>
-              <div class="bar-track"><div class="bar-fill fill-${fpsTone}" style="width:${fpsPct}%"></div></div>
-              <span class="bar-val mono">${esc(m.avgFps.toFixed(1))} fps med</span>
-            </div>
-            <div class="bar-row">
-              <span class="bar-label">Crash-free rate</span>
-              <div class="bar-track"><div class="bar-fill fill-${cleanTone}" style="width:${Math.round(m.cleanPct)}%"></div></div>
-              <span class="bar-val mono t-${cleanTone}">${esc(m.cleanPct.toFixed(1))}% clean</span>
-            </div>
-            <div class="bar-row">
-              <span class="bar-label">DRED-free rate</span>
-              <div class="bar-track"><div class="bar-fill fill-${dredTone}" style="width:${Math.round(m.dredPct)}%"></div></div>
-              <span class="bar-val mono t-${dredTone}">${esc(m.dredPct.toFixed(1))}% DRED-free</span>
-            </div>
-          </div>
-
-          <div class="pw-foot">
-            <div class="pw-meta-chips">
-              <span class="meta-pill mono">${esc(rtOnStr)}</span>
-              <span class="meta-pill mono">${esc(rtOffStr)}</span>
-              ${relLinuxCount > 0 ? `<span class="tag tag-linux mono">Linux · ${esc(relLinuxCount)}</span>` : ""}
-              ${m.latestTs ? `<span class="pw-foot-note mono">Last run ${esc(formatAgoFromUnix(m.latestTs))}</span>` : ""}
-            </div>
-            <div class="pw-actions">
-              <button class="btn-outline rel-gpus-btn" data-ver="${esc(ver)}" type="button">Filter GPUs</button>
-              <button class="btn-solid rel-runs-btn" data-ver="${esc(ver)}" type="button">Inspect Runs (${esc(m.runs)})</button>
-            </div>
-          </div>
-        </article>
+          <div class="cards-stack">${cardsHtml}</div>
+        </section>
       `;
     })
     .join("");
@@ -984,6 +1067,7 @@ function bindEvents() {
   els.resetFiltersBtn.addEventListener("click", resetFilters);
   els.clearActiveFilterBtn.addEventListener("click", resetFilters);
 
+  els.releaseChannelSelect?.addEventListener("change", () => { state.filters.relChannel = els.releaseChannelSelect.value; renderReleases(); });
   els.releaseRtSelect.addEventListener("change", () => { state.filters.relRt = els.releaseRtSelect.value; renderReleases(); });
   els.releaseResSelect.addEventListener("change", () => { state.filters.relRes = els.releaseResSelect.value; renderReleases(); });
   els.releaseVendorSelect.addEventListener("change", () => { state.filters.relVendor = els.releaseVendorSelect.value; renderReleases(); });

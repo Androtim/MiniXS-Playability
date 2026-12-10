@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://playability.minixs.dev/sitemap.xml

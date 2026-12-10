@@ -382,6 +382,8 @@ html, body {
   border: 1px solid var(--text);
   background: var(--text);
   color: var(--bg);
+  white-space: nowrap;
+  flex-shrink: 0;
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;

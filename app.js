@@ -6,6 +6,7 @@ const state = {
   data: null,
   tab: "gpus",
   selectedRunId: null,
+  runsPageLimit: 150,
   currentLogText: "",
   logCache: new Map(),
   filters: {
@@ -453,7 +454,10 @@ function renderHero() {
   els.statGpus.textContent = String(summary.unique_gpus ?? 0);
   els.statDred.textContent = `${summary.overall_dred_free_pct ?? focusM.dredPct}%`;
 
-  const labelVer = summary.latest_rc || summary.latest_stable || "v2.1.x";
+  const labelVer =
+    summary.latest_stable && summary.latest_rc
+      ? (compareSemverDesc(summary.latest_stable, summary.latest_rc) <= 0 ? summary.latest_stable : summary.latest_rc)
+      : (summary.latest_stable || summary.latest_rc || "v2.1.x");
   els.heroScoreLabel.textContent = v21Runs.length ? `v2.1.x PLAYABILITY (${labelVer})` : "OVERALL PLAYABILITY";
   els.heroScorePct.textContent = `${focusM.score.toFixed(1)}%`;
   els.heroScorePct.className = `score-big mono t-${focusM.tone}`;
@@ -844,7 +848,10 @@ function renderRuns() {
     if (firstWithLog) loadRunInspector(firstWithLog);
   }
 
-  els.runsListPane.innerHTML = runs
+  const visibleRuns = runs.slice(0, state.runsPageLimit);
+  const remainingRuns = runs.length - visibleRuns.length;
+
+  els.runsListPane.innerHTML = visibleRuns
     .map((r) => {
       const selected = r.id === state.selectedRunId;
       const cfg = [formatRes(r.res), formatUpscaler(r.upscaler), formatRt(r.rt_mode)].filter(Boolean).join(" · ");
@@ -881,7 +888,9 @@ function renderRuns() {
         </article>
       `;
     })
-    .join("");
+    .join("") + (remainingRuns > 0
+      ? `<div style="padding:10px 0;text-align:center;"><button id="loadMoreRunsBtn" class="btn-outline" type="button">Load more runs (${esc(remainingRuns)} remaining)</button></div>`
+      : "");
 }
 
 function renderLogLines() {
@@ -1117,6 +1126,11 @@ function bindEvents() {
   });
 
   els.runsListPane.addEventListener("click", (ev) => {
+    if (ev.target.closest("#loadMoreRunsBtn")) {
+      state.runsPageLimit += 200;
+      renderRuns();
+      return;
+    }
     const card = ev.target.closest(".run-card[data-run-id]");
     if (!card) return;
     const runId = Number(card.getAttribute("data-run-id"));

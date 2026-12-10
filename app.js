@@ -978,7 +978,7 @@ function switchTab(tab) {
 }
 
 function populateVersionSelect(versions) {
-  const cur = els.versionSelect.value;
+  const cur = state.filters.version !== "all" ? state.filters.version : els.versionSelect.value;
   const opts = [
     `<option value="all">All Versions</option>`,
     `<option value="v2.1">v2.1.x (All)</option>`,
@@ -987,7 +987,12 @@ function populateVersionSelect(versions) {
     opts.push(`<option value="${esc(v)}">${esc(v)}</option>`);
   }
   els.versionSelect.innerHTML = opts.join("");
-  if ([...els.versionSelect.options].some((o) => o.value === cur)) els.versionSelect.value = cur;
+  if ([...els.versionSelect.options].some((o) => o.value === cur)) {
+    els.versionSelect.value = cur;
+  } else {
+    state.filters.version = "all";
+    els.versionSelect.value = "all";
+  }
 }
 
 function renderAll() {
@@ -1036,8 +1041,30 @@ function resetFilters() {
   if (els.runsOsSelect) els.runsOsSelect.value = "all";
   if (els.runsD3d12Select) els.runsD3d12Select.value = "all";
   els.hasLogToggle.checked = false;
+  if (window.location.search) {
+    try {
+      window.history.replaceState(null, "", window.location.pathname);
+    } catch { /* ignore */ }
+  }
   renderGpus();
   renderRuns();
+}
+
+function applyUrlQueryParams() {
+  const params = new URLSearchParams(window.location.search);
+  const gpu = (params.get("gpu") || params.get("search") || "").trim();
+  if (gpu) {
+    state.filters.search = gpu;
+    els.searchInput.value = gpu;
+  }
+  const version = (params.get("version") || params.get("ver") || "").trim();
+  if (version) {
+    state.filters.version = version;
+  }
+  const tab = (params.get("tab") || "").trim().toLowerCase();
+  if (["gpus", "runs", "releases", "calibration"].includes(tab)) {
+    switchTab(tab);
+  }
 }
 
 function bindEvents() {
@@ -1159,4 +1186,5 @@ function bindEvents() {
 }
 
 bindEvents();
+applyUrlQueryParams();
 loadData(false);

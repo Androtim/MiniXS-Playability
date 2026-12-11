@@ -35,7 +35,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261210-1" />
+  <link rel="stylesheet" href="./styles.css?v=20261211-1" />
 </head>
 <body>
   <header class="topbar">
@@ -315,7 +315,10 @@
             </div>
           </div>
           <p class="cal-note">
-            <strong>Guardrails:</strong> Any GPU or release with <code>&lt; 60%</code> crash-free rate is capped at <strong>Unstable</strong> (max 59%). Entries with <code>&lt; 5</code> verified runs are marked <strong>Low sample</strong> and confidence-weighted toward 72% until 5 runs are logged so single-run test builds don't outrank proven releases.
+            <strong>Config-Confidence Weighting:</strong> Runs with user-side setup issues — outdated GPU drivers (NVIDIA &lt; 600 / older Adrenalin or Mesa), default 512 MiB NVIDIA shader heap, missing Agility SDK (<code>System D3D12</code>), mismatched vendor upscaler (e.g. FSR on NVIDIA), extreme VRAM/resolution mismatches (≤ 8 GB on 4K/Series X or ≤ 6 GB on RT/1440p+), or RAM/pagefile starvation — remain visible in <strong>Verified Runs</strong> with a <code>Setup ×0.xx</code> tag, but carry reduced weight (<code>0.20×–0.45×</code>) so misconfigured setups don't skew GPU or release scores.
+          </p>
+          <p class="cal-note">
+            <strong>Guardrails &amp; Baselines:</strong> Any GPU or release with <code>&lt; 60%</code> weighted crash-free rate is capped at <strong>Unstable</strong> (max 59%). Entries with <code>&lt; 5</code> verified runs are marked <strong>Low sample</strong> and confidence-weighted toward 72%. Release <code>+X%</code> badges compare each build against the immediately preceding stable release.
           </p>
         </article>
 
@@ -324,7 +327,7 @@
           <ul class="cal-list">
             <li><strong>Official Builds Only:</strong> Only signed/tagged official MiniXS releases (<code>vX.Y.Z</code>, <code>-rc.N</code>, <code>-test.N</code>) are accepted; custom or dirty local builds are filtered out.</li>
             <li><strong>Windows &amp; Linux (Wine / Proton):</strong> Verified sessions from Windows 10, Windows 11, and Linux distributions running MiniXS through Wine, Proton, or <code>umu-run</code> (beta) are tracked and filterable by OS.</li>
-            <li><strong>Verified In-World Runs:</strong> Requires <code>≥ 180 seconds</code> active duration, <code>≥ 4000 MB</code> peak VRAM footprint, and realistic in-world FPS (<code>1–65 FPS</code> with FG off) to exclude menu-only sessions.</li>
+            <li><strong>Verified In-World Runs:</strong> Requires <code>≥ 180 seconds</code> active duration, <code>≥ 3000 MB</code> peak VRAM footprint, and realistic in-world FPS (<code>1–75 FPS</code> with FG off) to exclude menu-only sessions.</li>
             <li><strong>Zero Login / Zero PII:</strong> No user accounts, no <code>install_id</code>, no usernames, no IP addresses, and no game screenshots or media are exposed.</li>
             <li><strong>Server-Side Log Scrubbing:</strong> Every public log served from <code>api.minixs.dev/playability/log/:id</code> is scrubbed server-side to remove file paths, user folders, emails, non-telemetry identifiers, and module hashes.</li>
           </ul>
@@ -344,6 +347,6 @@
     </footer>
   </main>
 
-  <script src="./app.js?v=20261210-2" defer></script>
+  <script src="./app.js?v=20261211-1" defer></script>
 </body>
 </html>

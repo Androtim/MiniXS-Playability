@@ -197,13 +197,56 @@ function median(vals) {
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+function weightedMedian(items) {
+  if (!items || !items.length) return 0;
+  const sorted = items.slice().sort((a, b) => a.v - b.v);
+  let totalW = 0;
+  for (const it of sorted) totalW += it.w;
+  if (totalW <= 0) return sorted[Math.floor(sorted.length / 2)].v;
+  const half = totalW / 2;
+  let acc = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    acc += sorted[i].w;
+    if (acc >= half) return sorted[i].v;
+  }
+  return sorted[sorted.length - 1].v;
+}
+
+const CONFIG_FLAG_LABELS = {
+  old_driver: "Outdated GPU driver",
+  nv_heap_512: "512 MiB NVIDIA shader heap",
+  no_agility_sdk: "Missing Agility SDK",
+  wrong_upscaler: "Wrong vendor upscaler",
+  vram_mismatch: "VRAM / resolution mismatch",
+  low_mem_pagefile: "Low RAM / pagefile pressure",
+};
+
+function formatConfigFlags(flags) {
+  if (!flags || !flags.length) return "";
+  return flags.map((f) => CONFIG_FLAG_LABELS[f] || f).join(" · ");
+}
+
+function findPreviousStableVersion(targetVer, availableVersions) {
+  if (!targetVer || !availableVersions || !availableVersions.length) return null;
+  const stables = availableVersions
+    .filter((v) => classifyReleaseChannel(v) === "stable")
+    .sort(compareSemverDesc);
+  for (const sv of stables) {
+    if (compareSemverDesc(sv, targetVer) > 0) return sv;
+  }
+  return null;
+}
+
 /**
- * Objective Playability % (0-100) from calibrated runs:
- *  40% Median frame rate (scaled to 30 FPS target, FG off; outlier-resistant)
- *  35% Crash-free rate
- *  15% DRED-free rate
- *  10% VRAM headroom (within card budget)
- * Stability guardrail: < 60% crash-free caps score at 59% ("Unstable").
+ * Objective Playability % (0-100) from calibrated runs (config-confidence weighted):
+ *  40% Weighted median frame rate (scaled to 30 FPS target, FG off; outlier-resistant)
+ *  35% Weighted crash-free rate
+ *  15% Weighted DRED-free rate
+ *  10% Weighted VRAM headroom (within card budget)
+ * Misconfigured runs (outdated drivers, default 512 MiB NVIDIA shader heap,
+ * missing Agility SDK, wrong vendor upscaler, extreme VRAM/res mismatch, or
+ * low RAM/pagefile) remain visible but carry reduced weight (0.20x–0.45x).
+ * Stability guardrail: < 60% weighted crash-free caps score at 59% ("Unstable").
  * Sample-size confidence: < 5 runs gently shrinks > 72% scores toward 72%
  * until 5 calibrated runs are logged so single-run outliers never skew rankings.
  */
@@ -211,6 +254,7 @@ function computePlayabilityMetrics(runs) {
   if (!runs || !runs.length) {
     return {
       runs: 0,
+      misconfigCount: 0,
       avgFps: 0,
       minFps: null,
       maxFps: null,
@@ -237,29 +281,32 @@ function computePlayabilityMetrics(runs) {
   }
 
   let minFps = null, maxFps = null;
-  let cleanN = 0, dredN = 0, logCount = 0, latestTs = 0;
-  let vramSum = 0, vramN = 0, budgetSum = 0, budgetN = 0, vramScoreSum = 0, vramScoreN = 0;
+  let weightSum = 0, cleanW = 0, dredW = 0, misconfigCount = 0, logCount = 0, latestTs = 0;
+  let vramSum = 0, vramN = 0, budgetSum = 0, budgetN = 0, vramScoreSum = 0, vramScoreW = 0;
   const allFps = [];
   const rtOnFpsArr = [];
   const rtOffFpsArr = [];
   const presetCounts = new Map();
 
   for (const r of runs) {
+    const w = (typeof r.config_weight === "number" && r.config_weight > 0) ? r.config_weight : 1.0;
     const fps = Number(r.avg_fps || 0);
-    allFps.push(fps);
+    weightSum += w;
+    if (w < 0.999) misconfigCount++;
+    allFps.push({ v: fps, w });
     if (r.min_fps != null && (minFps == null || r.min_fps < minFps)) minFps = Number(r.min_fps);
     if (r.max_fps != null && (maxFps == null || r.max_fps > maxFps)) maxFps = Number(r.max_fps);
-    if (r.exit_status === "clean") cleanN++;
-    if ((r.dred_count || 0) === 0 && (r.device_removed_count || 0) === 0) dredN++;
+    if (r.exit_status === "clean") cleanW += w;
+    if ((r.dred_count || 0) === 0 && (r.device_removed_count || 0) === 0) dredW += w;
     if (r.log_id != null) logCount++;
     if ((r.received_at || 0) > latestTs) latestTs = r.received_at;
 
     const isRt = String(r.rt_mode || "off") !== "off";
-    if (isRt) rtOnFpsArr.push(fps);
-    else rtOffFpsArr.push(fps);
+    if (isRt) rtOnFpsArr.push({ v: fps, w });
+    else rtOffFpsArr.push({ v: fps, w });
 
     const pTag = `${formatRes(r.res)} · ${formatRt(r.rt_mode)}`;
-    presetCounts.set(pTag, (presetCounts.get(pTag) || 0) + 1);
+    presetCounts.set(pTag, (presetCounts.get(pTag) || 0) + w);
 
     if (r.peak_vram_mb != null) {
       vramSum += r.peak_vram_mb;
@@ -271,20 +318,21 @@ function computePlayabilityMetrics(runs) {
         const ratio = r.peak_vram_mb / bud;
         // 1.0 when <= 0.96 budget, degrades smoothly down to 0.2 at 1.3x spill
         const vPts = ratio <= 0.96 ? 10 : Math.max(2, 10 - (ratio - 0.96) * 24);
-        vramScoreSum += vPts;
-        vramScoreN++;
+        vramScoreSum += vPts * w;
+        vramScoreW += w;
       }
     }
   }
 
   const n = runs.length;
-  const avgFps = round1(median(allFps));
-  const cleanPct = round1((cleanN / n) * 100);
-  const dredPct = round1((dredN / n) * 100);
+  const denom = weightSum > 0 ? weightSum : n;
+  const avgFps = round1(weightedMedian(allFps));
+  const cleanPct = round1((cleanW / denom) * 100);
+  const dredPct = round1((dredW / denom) * 100);
   const fpsPts = Math.min(1, avgFps / 30) * 40;
   const cleanPts = (cleanPct / 100) * 35;
   const dredPts = (dredPct / 100) * 15;
-  const vramPts = vramScoreN ? (vramScoreSum / vramScoreN) : 8;
+  const vramPts = vramScoreW > 0 ? (vramScoreSum / vramScoreW) : 8;
 
   let rawScore = round1(Math.min(100, fpsPts + cleanPts + dredPts + vramPts));
   let unstableCap = false;
@@ -333,6 +381,7 @@ function computePlayabilityMetrics(runs) {
 
   return {
     runs: n,
+    misconfigCount,
     avgFps,
     minFps: minFps != null ? round1(minFps) : null,
     maxFps: maxFps != null ? round1(maxFps) : null,
@@ -351,9 +400,9 @@ function computePlayabilityMetrics(runs) {
     logCount,
     latestTs,
     rtOnRuns: rtOnFpsArr.length,
-    rtOnFps: rtOnFpsArr.length ? round1(median(rtOnFpsArr)) : null,
+    rtOnFps: rtOnFpsArr.length ? round1(weightedMedian(rtOnFpsArr)) : null,
     rtOffRuns: rtOffFpsArr.length,
-    rtOffFps: rtOffFpsArr.length ? round1(median(rtOffFpsArr)) : null,
+    rtOffFps: rtOffFpsArr.length ? round1(weightedMedian(rtOffFpsArr)) : null,
     topPreset,
   };
 }
@@ -442,31 +491,48 @@ function toneForFps(fps) {
 function renderHero() {
   const allRuns = state.data?.runs || [];
   const summary = state.data?.summary || {};
-  const v21Runs = allRuns.filter((r) => String(r.minivi_version || "").startsWith("v2.1"));
-  const v202Runs = allRuns.filter((r) => r.minivi_version === "v2.0.2");
+  const byVer = new Map();
+  for (const r of allRuns) {
+    const v = String(r.minivi_version || "").trim();
+    if (!v) continue;
+    if (!byVer.has(v)) byVer.set(v, []);
+    byVer.get(v).push(r);
+  }
+  const allVersions = Array.from(byVer.keys()).sort(compareSemverDesc);
+  const stableVersions = allVersions.filter((v) => classifyReleaseChannel(v) === "stable");
 
-  const focusRuns = v21Runs.length ? v21Runs : allRuns;
+  // Focus on the newest stable build with >= 5 verified runs; fall back to newest release with >= 5 runs or newest overall.
+  const focusVer =
+    stableVersions.find((v) => (byVer.get(v)?.length || 0) >= 5) ||
+    allVersions.find((v) => (byVer.get(v)?.length || 0) >= 5) ||
+    stableVersions[0] ||
+    allVersions[0] ||
+    null;
+
+  const focusRuns = (focusVer && byVer.get(focusVer)) || allRuns;
   const focusM = computePlayabilityMetrics(focusRuns);
-  const stableM = v202Runs.length ? computePlayabilityMetrics(v202Runs) : null;
+  const prevStableVer = focusVer ? findPreviousStableVersion(focusVer, allVersions) : null;
+  const prevStableM = prevStableVer ? computePlayabilityMetrics(byVer.get(prevStableVer)) : null;
 
   els.liveBadgeText.textContent = `${summary.total_verified_runs ?? allRuns.length} runs`;
   els.statRuns.textContent = String(summary.total_verified_runs ?? allRuns.length);
   els.statGpus.textContent = String(summary.unique_gpus ?? 0);
   els.statDred.textContent = `${summary.overall_dred_free_pct ?? focusM.dredPct}%`;
 
-  const labelVer =
-    summary.latest_stable && summary.latest_rc
-      ? (compareSemverDesc(summary.latest_stable, summary.latest_rc) <= 0 ? summary.latest_stable : summary.latest_rc)
-      : (summary.latest_stable || summary.latest_rc || "v2.1.x");
-  els.heroScoreLabel.textContent = v21Runs.length ? `v2.1.x PLAYABILITY (${labelVer})` : "OVERALL PLAYABILITY";
+  if (focusVer) {
+    const chLabel = classifyReleaseChannel(focusVer) === "stable" ? "LATEST STABLE" : "LATEST RC";
+    els.heroScoreLabel.textContent = `${chLabel} PLAYABILITY (${focusVer})`;
+  } else {
+    els.heroScoreLabel.textContent = "OVERALL PLAYABILITY";
+  }
   els.heroScorePct.textContent = `${focusM.score.toFixed(1)}%`;
   els.heroScorePct.className = `score-big mono t-${focusM.tone}`;
 
-  if (stableM && v21Runs.length) {
-    const delta = round1(focusM.score - stableM.score);
+  if (prevStableM && prevStableVer) {
+    const delta = round1(focusM.score - prevStableM.score);
     const sign = delta > 0 ? "+" : "";
     const cls = delta >= 0 ? "t-great" : "t-rough";
-    els.heroScoreDelta.innerHTML = `<span class="${cls}">${sign}${delta}% vs v2.0.2</span> · ${focusM.cleanPct}% clean`;
+    els.heroScoreDelta.innerHTML = `<span class="${cls}">${sign}${delta}% vs ${esc(prevStableVer)}</span> · ${focusM.cleanPct}% clean`;
   } else {
     els.heroScoreDelta.textContent = `${focusM.cleanPct}% clean · ${focusM.avgFps} avg fps`;
   }
@@ -648,9 +714,13 @@ function renderReleases() {
     return;
   }
 
-  const baselineRuns = byVer.get("v2.0.2");
-  const baselineScore = baselineRuns ? computePlayabilityMetrics(baselineRuns).score : null;
-  const latestStable = state.data?.summary?.latest_stable || "v2.0.2";
+  const stableScores = new Map();
+  for (const v of allVersions) {
+    if (classifyReleaseChannel(v) === "stable") {
+      stableScores.set(v, computePlayabilityMetrics(byVer.get(v)).score);
+    }
+  }
+  const latestStable = state.data?.summary?.latest_stable || allVersions.find((v) => classifyReleaseChannel(v) === "stable") || "v2.1.2";
   const latestRc = state.data?.summary?.latest_rc || "";
 
   const renderCard = (ver, featured) => {
@@ -670,11 +740,13 @@ function renderReleases() {
     else if (channel === "beta") badgeHtml = `<span class="tag tag-rc">Beta / RC</span>`;
     else badgeHtml = `<span class="tag tag-muted">Test Build</span>`;
 
+    const prevStable = findPreviousStableVersion(ver, allVersions);
+    const prevScore = prevStable ? stableScores.get(prevStable) : null;
     let deltaText = "";
-    if (baselineScore != null && ver !== "v2.0.2") {
-      const d = round1(m.score - baselineScore);
+    if (prevScore != null) {
+      const d = round1(m.score - prevScore);
       const cls = d >= 0 ? "t-great" : "t-rough";
-      deltaText = `<span class="mono ${cls}">${d >= 0 ? "+" : ""}${d}% vs v2.0.2</span>`;
+      deltaText = `<span class="mono ${cls}">${d >= 0 ? "+" : ""}${d}% vs ${esc(prevStable)}</span>`;
     }
 
     const rtOnStr = m.rtOnRuns ? `RT on · ${m.rtOnRuns} (${m.rtOnFps} fps)` : "RT on · 0";
@@ -865,6 +937,11 @@ function renderRuns() {
       const osTag = formatOsShort(r.os);
       const osTagClass = isLinuxOs(r.os) ? "tag tag-linux mono" : "tag tag-muted mono";
       const d3dTag = r.d3d12_mode === "agility" ? "Agility SDK" : (r.d3d12_mode === "system" ? "System D3D12" : "");
+      const cfgW = (typeof r.config_weight === "number" && r.config_weight < 0.999) ? r.config_weight : null;
+      const cfgReason = formatConfigFlags(r.config_flags);
+      const cfgTag = cfgW != null
+        ? `<span class="tag tag-low mono" title="Down-weighted to ${esc(cfgW)}× in Playability % (${esc(cfgReason || "non-standard setup")})">Setup ×${esc(cfgW.toFixed(2))}</span>`
+        : "";
 
       return `
         <article class="run-card ${selected ? "selected" : ""}" data-run-id="${esc(r.id)}">
@@ -873,6 +950,7 @@ function renderRuns() {
               <span class="tag mono">${esc(r.minivi_version)}</span>
               ${osTag ? `<span class="${osTagClass}">${esc(osTag)}</span>` : ""}
               ${d3dTag ? `<span class="tag tag-rc mono">${esc(d3dTag)}</span>` : ""}
+              ${cfgTag}
               <span class="run-cfg">${esc(cfg)}</span>
               <span class="run-date mono">· ${esc(formatAgoFromUnix(r.received_at) || r.day || "")}</span>
             </div>
